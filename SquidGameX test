@@ -1,0 +1,3394 @@
+--// SquidGame X | Obsidian UI (PC + Mobile)
+--// Developer: samaae (@cravc3e)
+--// Tabs: Login -> Games | Player | ESP | Dev & Settings
+--// Mobile (Touch) + PC (Mouse/Hotkeys)
+
+local env = (getgenv and getgenv()) or _G
+if env.SquidCleanup then pcall(env.SquidCleanup) end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera or workspace:WaitForChild("Camera", 5)
+
+local DEV = {
+	Name = "samaae",
+	Handle = "@cravc3e",
+	Project = "SquidGame X",
+	Version = "1.5",
+	Discord = "https://discord.gg/QSfxkk2PJ",
+}
+
+local END_CF = CFrame.new(
+	-12233.9307, -792.664734, -3154.87158,
+	0.020937968, -0.132964253, 0.990899742,
+	0.0586035326, 0.989576042, 0.131548345,
+	-0.998061717, 0.0553158596, 0.0285118967
+)
+local JUMP_ROPE_END_CF = CFrame.new(
+	-58.5202065, 142.872391, -6.89853573,
+	-0.13279739, 0.113769099, -0.984592021,
+	0.0583798103, 0.992563486, 0.106816188,
+	0.989422381, -0.0432953909, -0.138451621
+)
+local SAFE_ZONE_CF = CFrame.new(
+	8036.40869, 116.035011, 3721.59253,
+	-0.0504842624, 0.00984381139, -0.9986763,
+	-0.00508481497, 0.999935985, 0.0101132467,
+	0.998712003, 0.00558865815, -0.050430987
+)
+local HIDE_SAFE_ZONE_CF = CFrame.new(
+	-788.415649, 34.6883926, 248.177917,
+	0.664562523, -0.00415048003, 0.747221172,
+	-0.00504915742, 0.999936759, 0.0100448355,
+	-0.747215569, -0.0104482472, 0.664499581
+)
+local FRONTMAN_DOOR_CF = CFrame.new(
+	7945.0415, 119.005157, 3618.98096,
+	-0.49473983, 0.158257991, 0.854509711,
+	0.0584376678, 0.987111568, -0.148982361,
+	-0.867074132, -0.0237719566, -0.497611701
+)
+
+--------------------------------------------------------------------
+-- HELPERS
+--------------------------------------------------------------------
+local conns = {}
+local function track(c) conns[#conns + 1] = c; return c end
+
+local function create(class, props, children)
+	local inst = Instance.new(class)
+	for k, v in pairs(props or {}) do inst[k] = v end
+	for _, ch in ipairs(children or {}) do ch.Parent = inst end
+	return inst
+end
+
+local function getGuiParent()
+	local okp, p = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
+	if okp and p then return p end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function getHum() local c = LocalPlayer.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function getRoot() local c = LocalPlayer.Character; return c and c:FindFirstChild("HumanoidRootPart") end
+local function safeUnit(v) if v.Magnitude > 0.001 then return v.Unit end; return Vector3.zero end
+
+local function getGlassesFolder()
+	local maps = workspace:FindFirstChild("Maps") or workspace:FindFirstChild("Map")
+	local glass = maps and maps:FindFirstChild("Glass")
+	return glass and glass:FindFirstChild("Glasses")
+end
+
+local guiParent = getGuiParent()
+for _, n in ipairs({ "SquidESP", "SquidUI", "Orion", "OrionLib", "SquidOrionMobileToggle" }) do
+	local o = guiParent:FindFirstChild(n)
+	if o then pcall(function() o:Destroy() end) end
+end
+if LocalPlayer:FindFirstChild("PlayerGui") then
+	for _, n in ipairs({ "SquidESP", "SquidUI", "Orion", "OrionLib", "SquidOrionMobileToggle" }) do
+		local o = LocalPlayer.PlayerGui:FindFirstChild(n)
+		if o then pcall(function() o:Destroy() end) end
+	end
+end
+
+--------------------------------------------------------------------
+-- OBSIDIAN LIB + HELPERS
+--------------------------------------------------------------------
+local Library
+do
+	local okL, lib = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/deividcomsono/Obsidian/main/Library.lua"))()
+	end)
+	if not okL or type(lib) ~= "table" or type(lib.CreateWindow) ~= "function" then
+		warn("[SquidGame X] Obsidian ma tloadach: " .. tostring(lib))
+		return
+	end
+	Library = lib
+end
+
+local C = {
+	Bg = Color3.fromRGB(24, 25, 31), Card = Color3.fromRGB(31, 32, 41), Row = Color3.fromRGB(40, 41, 52),
+	Line = Color3.fromRGB(66, 68, 84), Text = Color3.fromRGB(240, 240, 247), Sub = Color3.fromRGB(140, 142, 160),
+}
+local FONT, FONT_B = Enum.Font.GothamMedium, Enum.Font.GothamBold
+local function corner(p, r) return create("UICorner", { CornerRadius = UDim.new(0, r or 6), Parent = p }) end
+local function stroke(p, c, t) return create("UIStroke", { Color = c or C.Line, Thickness = t or 1, Parent = p }) end
+local function pad(p, n) return create("UIPadding", { PaddingTop = UDim.new(0, n), PaddingBottom = UDim.new(0, n), PaddingLeft = UDim.new(0, n), PaddingRight = UDim.new(0, n), Parent = p }) end
+local function vlist(p, gap) return create("UIListLayout", { Padding = UDim.new(0, gap or 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = p }) end
+local function tween(i, props, t) local tw = TweenService:Create(i, TweenInfo.new(t or 0.15, Enum.EasingStyle.Quad), props); tw:Play(); return tw end
+local function label(parent, props)
+	props.BackgroundTransparency = 1
+	props.Font = props.Font or FONT
+	props.TextSize = props.TextSize or 13
+	props.TextColor3 = props.TextColor3 or C.Text
+	props.Parent = parent
+	return create("TextLabel", props)
+end
+
+local ui = create("ScreenGui", {
+	Name = "SquidUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	IgnoreGuiInset = true, DisplayOrder = 50, Parent = guiParent,
+})
+
+local Fluent = {}
+function Fluent:Notify(o)
+	o = o or {}
+	pcall(function()
+		Library:Notify({
+			Title = tostring(o.Title or DEV.Project),
+			Description = tostring(o.Content or o.SubContent or ""),
+			Time = tonumber(o.Duration) or 3,
+		})
+	end)
+end
+
+local function isUiOpen()
+	return (Library.Toggled == true) or false
+end
+
+local function toggleMenu()
+	pcall(function() Library:Toggle() end)
+end
+
+--------------------------------------------------------------------
+-- SECURITY: password (Obsidian Login tab) + lock dyal Auto Revive + anti brute-force
+-- L password w l code ma-m-ktoubinch plain: kayn ghir hash dyalhom.
+--------------------------------------------------------------------
+local SEC = {
+	PassHash = "b662cf8c7bf1acc4",
+	ReviveHash = "95601465578d77ff",
+	GodHash = "4cc227160c0b8356",
+	MaxFails = 5,
+	Cooldown = 1.5,
+}
+local Unlocked = false
+local lastAttempt = 0
+env.SquidFails = env.SquidFails or 0
+
+local function secHash(str)
+	local h1, h2 = 5381, 7919
+	for i = 1, #str do
+		local b = string.byte(str, i)
+		h1 = (h1 * 131 + b) % 4294967291
+		h2 = (h2 * 137 + b * (i % 7 + 1)) % 4294967279
+	end
+	return string.format("%08x%08x", h1, h2)
+end
+
+local function bruteForceKick()
+	Unlocked = false
+	pcall(function() LocalPlayer:Kick("yep we’re detected brute force") end)
+	task.delay(5, function() pcall(function() game:Shutdown() end) end)
+end
+
+local function checkSecret(input, expectedHash, what)
+	local now = os.clock()
+	if env.SquidLockUntil and now < env.SquidLockUntil then
+		Fluent:Notify({ Title = "Security", Content = "Locked. Try again in " .. math.ceil(env.SquidLockUntil - now) .. "s.", Duration = 3 })
+		return false
+	end
+	if now - lastAttempt < SEC.Cooldown then
+		Fluent:Notify({ Title = "Security", Content = "Too fast. Wait a moment.", Duration = 2 })
+		return false
+	end
+	lastAttempt = now
+	if type(input) == "string" and secHash(input) == expectedHash then
+		env.SquidFails = 0
+		return true
+	end
+	env.SquidFails += 1
+	local left = SEC.MaxFails - env.SquidFails
+	if left <= 0 then
+		env.SquidFails = 0
+		env.SquidLockUntil = os.clock() + 30
+		Fluent:Notify({ Title = "Security", Content = "Too many wrong tries. Locked for 30s.", Duration = 5 })
+	else
+		Fluent:Notify({ Title = "Security", Content = "Wrong " .. what .. ". " .. left .. " attempt(s) left.", Duration = 4 })
+	end
+	return false
+end
+
+--------------------------------------------------------------------
+-- STATES
+--------------------------------------------------------------------
+local States = {
+	Speed = false, WalkSpeed = 16, Fly = false, FlySpeed = 50, Noclip = false, InfJump = false,
+	Platform = false, FakeGlassFloor = false, AutoRevive = false, AntiPush = false, AntiFall = false, FallSnap = false, FreezeRope = false,
+	ShiftLock = false, ForceLockMouse = false, FakeHeadless = false,
+	AutoKillBlue = false, GodModeRLGL = false,
+}
+--------------------------------------------------------------------
+-- GOD MODE RLGL (BLOCK RLGL REMOTES + MOVEMENT & CAMERA UNLOCK)
+--------------------------------------------------------------------
+local rlglBlockHookInstalled = false
+
+local function isRlglRemoteName(fullName)
+	local s = string.lower(tostring(fullName or ""))
+	return string.find(s, "rlgl", 1, true) ~= nil
+end
+
+local function ensureRlglBlockHook()
+	if rlglBlockHookInstalled then return true end
+	local ok = pcall(function()
+		if hookmetamethod and getnamecallmethod then
+			local old
+			old = hookmetamethod(game, "__namecall", function(self, ...)
+				local method = getnamecallmethod()
+				if States.GodModeRLGL
+					and (method == "FireServer" or method == "InvokeServer")
+					and typeof(self) == "Instance"
+					and not (checkcaller and checkcaller()) then
+					local okName, full = pcall(function() return self:GetFullName() end)
+					if okName and full and isRlglRemoteName(full) then
+						return nil
+					end
+				end
+				return old(self, ...)
+			end)
+			rlglBlockHookInstalled = true
+		end
+	end)
+	return ok and rlglBlockHookInstalled
+end
+
+local rlglMoveFixConn = nil
+local rlglSavedWalkSpeed = nil
+local rlglSavedCamMinZoom = nil
+local rlglSavedCamMaxZoom = nil
+
+local function enablePlayerMovementAndCamera()
+	pcall(function()
+		local pm = require(LocalPlayer.PlayerScripts:WaitForChild("PlayerModule", 2))
+		local c = pm and pm:GetControls()
+		if c and c.Enable then c:Enable() end
+		local camMod = pm and pm:GetCameras()
+		if camMod and camMod.Enable then camMod:Enable() end
+	end)
+
+	local cam = workspace.CurrentCamera
+	if cam then
+		pcall(function()
+			if cam.CameraType == Enum.CameraType.Scriptable or cam.CameraType == Enum.CameraType.Fixed then
+				cam.CameraType = Enum.CameraType.Custom
+			end
+			local hum = getHum()
+			if hum and cam.CameraSubject ~= hum then
+				cam.CameraSubject = hum
+			end
+		end)
+	end
+
+	pcall(function()
+		if rlglSavedCamMinZoom == nil then rlglSavedCamMinZoom = LocalPlayer.CameraMinZoomDistance end
+		if rlglSavedCamMaxZoom == nil then rlglSavedCamMaxZoom = LocalPlayer.CameraMaxZoomDistance end
+		if LocalPlayer.CameraMaxZoomDistance < 5 then
+			LocalPlayer.CameraMaxZoomDistance = math.max(rlglSavedCamMaxZoom or 128, 128)
+		end
+		if LocalPlayer.CameraMinZoomDistance > LocalPlayer.CameraMaxZoomDistance then
+			LocalPlayer.CameraMinZoomDistance = 0.5
+		end
+		if UserInputService.MouseEnabled and not States.ShiftLock and not isUiOpen() then
+			if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+				UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			end
+		end
+	end)
+
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if hum then
+		pcall(function()
+			hum.PlatformStand = false
+			hum.Sit = false
+			if not States.ShiftLock then
+				hum.AutoRotate = true
+			end
+			if not States.Speed then
+				local targetWs = (rlglSavedWalkSpeed and rlglSavedWalkSpeed > 4) and rlglSavedWalkSpeed or 16
+				if hum.WalkSpeed <= 2 then
+					hum.WalkSpeed = targetWs
+				end
+			end
+			if hum:GetState() == Enum.HumanoidStateType.PlatformStand then
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+		end)
+	end
+	if root and not States.Fly then
+		pcall(function()
+			if root.Anchored then
+				root.Anchored = false
+			end
+		end)
+	end
+	if char then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") and part.Anchored then
+				pcall(function() part.Anchored = false end)
+			end
+		end
+	end
+end
+
+local function startRlglMoveGuard()
+	if rlglMoveFixConn then
+		rlglMoveFixConn:Disconnect()
+		rlglMoveFixConn = nil
+	end
+	local hum = getHum()
+	if hum and hum.WalkSpeed > 4 and not rlglSavedWalkSpeed then
+		rlglSavedWalkSpeed = hum.WalkSpeed
+	end
+	enablePlayerMovementAndCamera()
+	rlglMoveFixConn = RunService.Heartbeat:Connect(function()
+		if not States.GodModeRLGL then return end
+		enablePlayerMovementAndCamera()
+	end)
+end
+
+local function stopRlglMoveGuard()
+	if rlglMoveFixConn then
+		rlglMoveFixConn:Disconnect()
+		rlglMoveFixConn = nil
+	end
+	pcall(function()
+		if rlglSavedCamMinZoom ~= nil then
+			LocalPlayer.CameraMinZoomDistance = rlglSavedCamMinZoom
+		end
+		if rlglSavedCamMaxZoom ~= nil then
+			LocalPlayer.CameraMaxZoomDistance = rlglSavedCamMaxZoom
+		end
+	end)
+	enablePlayerMovementAndCamera()
+	rlglSavedWalkSpeed = nil
+	rlglSavedCamMinZoom = nil
+	rlglSavedCamMaxZoom = nil
+end
+
+local function setGodModeRlgl(enabled)
+	if enabled then
+		ensureRlglBlockHook()
+		States.GodModeRLGL = true
+		startRlglMoveGuard()
+		Fluent:Notify({ Title = "God Mode RLGL", Content = "God Mode RLGL + Move/Camera Fix: ON.", Duration = 3 })
+		return true
+	else
+		States.GodModeRLGL = false
+		stopRlglMoveGuard()
+		Fluent:Notify({ Title = "God Mode RLGL", Content = "God Mode RLGL + Move/Camera Fix: OFF.", Duration = 3 })
+		return true
+	end
+end
+
+local ESP = {
+	Chams = false, Box = false, Names = false, Health = false, Tracers = false, Skeleton = false,
+	RoleEsp = false,
+	HiderColor = Color3.fromRGB(0, 170, 255), SeekerColor = Color3.fromRGB(255, 65, 65),
+	SafeGlassEsp = false, SafeGlassColor = Color3.fromRGB(35, 220, 110),
+	Color = Color3.fromRGB(150, 150, 255), MaxDistance = 1500,
+}
+
+--------------------------------------------------------------------
+-- PLAYER & TELEPORT LOGIC
+--------------------------------------------------------------------
+local rlglToken = 0
+local rlglSpinConn, rlglDanceTrack
+local lastSafeCFrame
+local snapCooldown = 0
+
+local function stopRlglDance()
+	if rlglDanceTrack then
+		pcall(function() rlglDanceTrack:Stop(); rlglDanceTrack:Destroy() end)
+		rlglDanceTrack = nil
+	end
+end
+
+local function stopRlglGuard()
+	rlglToken += 1
+	stopRlglDance()
+	if rlglSpinConn then rlglSpinConn:Disconnect(); rlglSpinConn = nil end
+	local root, hum = getRoot(), getHum()
+	if hum then
+		pcall(function()
+			hum.PlatformStand = false
+			hum.Sit = false
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+	if root then
+		pcall(function()
+			root.Anchored = false
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+end
+
+local function tryLoadDanceTrack(hum, animId)
+	if not hum then return nil end
+	local animator = hum:FindFirstChildOfClass("Animator") or create("Animator", { Parent = hum })
+	local candidates = { "rbxassetid://" .. tostring(animId) }
+	local okO, objs = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(animId)) end)
+	if okO and type(objs) == "table" then
+		for _, o in ipairs(objs) do
+			local a = o:IsA("Animation") and o or o:FindFirstChildWhichIsA("Animation", true)
+			if a and a.AnimationId ~= "" then
+				table.insert(candidates, a.AnimationId)
+				break
+			end
+		end
+	end
+	for _, idStr in ipairs(candidates) do
+		local anim = create("Animation", { AnimationId = idStr })
+		local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
+		if ok and tr then
+			local waited = 0
+			while tr.Length == 0 and waited < 2 do task.wait(0.1); waited += 0.1 end
+			tr.Looped = true
+			pcall(function() tr.Priority = Enum.AnimationPriority.Action4 end)
+			pcall(function() tr:Play() end)
+			return tr
+		end
+	end
+	return nil
+end
+
+local function sendChatMessage(msg)
+	local text = tostring(msg or "")
+	if text == "" then return end
+	pcall(function()
+		local tcs = game:GetService("TextChatService")
+		if tcs and tcs.ChatVersion == Enum.ChatVersion.TextChatService then
+			local channels = tcs:FindFirstChild("TextChannels")
+			local general = channels and (channels:FindFirstChild("RBXGeneral") or channels:GetChildren()[1])
+			if general and general.SendAsync then
+				general:SendAsync(text)
+				return
+			end
+		end
+		local rep = game:GetService("ReplicatedStorage")
+		local defaultEvents = rep:FindFirstChild("DefaultChatSystemChatEvents")
+		local sayMsg = defaultEvents and defaultEvents:FindFirstChild("SayMessageRequest")
+		if sayMsg and sayMsg.FireServer then
+			sayMsg:FireServer(text, "All")
+		end
+	end)
+end
+
+local function resolveRlglEndCFrame(fallbackCF)
+	local searchRoots = {}
+	for _, name in ipairs({ "Maps", "Map", "RLGL", "RedLightGreenLight", "Red Light Green Light" }) do
+		local found = workspace:FindFirstChild(name)
+		if found then table.insert(searchRoots, found) end
+	end
+	for _, container in ipairs(searchRoots) do
+		for _, desc in ipairs(container:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				local low = string.lower(desc.Name)
+				if low == "end" or low == "endline" or low == "finish" or low == "finishline"
+					or string.find(low, "finish", 1, true) or string.find(low, "endline", 1, true) then
+					return CFrame.new(desc.Position + Vector3.new(0, 3, 0))
+				end
+			end
+		end
+	end
+	return fallbackCF
+end
+
+local function applyRlglPose(char, root, hum, cf)
+	if hum then
+		hum.Sit = false
+		pcall(function()
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+	if root then
+		root.Anchored = true
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.CFrame = cf
+	end
+	if char then
+		pcall(function() char:PivotTo(cf) end)
+		for _, p in ipairs(char:GetDescendants()) do
+			if p:IsA("BasePart") then
+				p.AssemblyLinearVelocity = Vector3.zero
+				p.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+	end
+end
+
+local function teleportRlglEndWithGuard(targetCF, duration)
+	local char = LocalPlayer.Character
+	local root, hum = getRoot(), getHum()
+	if not char or not root then
+		Fluent:Notify({ Title = "Red Light Green Light", Content = "Character or HumanoidRootPart not found.", Duration = 4 })
+		return
+	end
+	stopRlglGuard()
+	rlglToken += 1
+	local myToken = rlglToken
+	local guardTime = duration or 20
+	local resolvedCF = targetCF or END_CF
+
+	local basePos = (resolvedCF + Vector3.new(0, 2.5, 0)).Position
+	local _, baseYaw, _ = resolvedCF:ToOrientation()
+	local startPoseCF = CFrame.new(basePos) * CFrame.Angles(0, baseYaw, 0)
+
+	applyRlglPose(char, root, hum, startPoseCF)
+	lastSafeCFrame = startPoseCF
+
+	if hum then
+		task.spawn(function()
+			local animId = (hum.RigType == Enum.HumanoidRigType.R6) and "182435998" or "507771019"
+			local tr = tryLoadDanceTrack(hum, animId)
+			if tr and rlglToken == myToken then
+				rlglDanceTrack = tr
+			else
+				if tr then pcall(function() tr:Stop(); tr:Destroy() end) end
+			end
+		end)
+	end
+
+	sendChatMessage("follow me")
+
+	Fluent:Notify({
+		Title = "Red Light Green Light",
+		Content = string.format("Teleported to RLGL end. 20s freeze + dance + 'follow me' active."),
+		Duration = 5,
+	})
+
+	local elapsed = 0
+	rlglSpinConn = RunService.Heartbeat:Connect(function(dt)
+		if rlglToken ~= myToken then
+			if rlglSpinConn then rlglSpinConn:Disconnect(); rlglSpinConn = nil end
+			stopRlglDance()
+			return
+		end
+		elapsed += dt
+		local curChar = LocalPlayer.Character
+		local r, h = getRoot(), getHum()
+		if not curChar or not r then return end
+
+		if elapsed < guardTime then
+			local gentleAngle = math.sin(elapsed * 2.2) * math.rad(28)
+			local holdCF = CFrame.new(basePos) * CFrame.Angles(0, baseYaw + gentleAngle, 0)
+			applyRlglPose(curChar, r, h, holdCF)
+		else
+			if rlglSpinConn then rlglSpinConn:Disconnect(); rlglSpinConn = nil end
+			stopRlglDance()
+			r.Anchored = false
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
+			if h then
+				pcall(function()
+					h.PlatformStand = false
+					h.Sit = false
+					h:ChangeState(Enum.HumanoidStateType.GettingUp)
+				end)
+			end
+			Fluent:Notify({ Title = "Red Light Green Light", Content = "20s freeze finished. Movement is normal again.", Duration = 3 })
+		end
+	end)
+end
+
+local decorativeSafeFolder = create("Folder", { Name = "SquidDecorativeSafeZones", Parent = workspace })
+local randSafeRng = Random.new()
+
+local DECOR_PALETTES = {
+	{ main = Color3.fromRGB(28, 30, 44), trim = Color3.fromRGB(237, 27, 118), mat = Enum.Material.Marble, trimMat = Enum.Material.Neon },
+	{ main = Color3.fromRGB(20, 36, 38), trim = Color3.fromRGB(0, 220, 185), mat = Enum.Material.SmoothPlastic, trimMat = Enum.Material.Neon },
+	{ main = Color3.fromRGB(34, 24, 48), trim = Color3.fromRGB(165, 105, 255), mat = Enum.Material.Glass, trimMat = Enum.Material.Neon },
+	{ main = Color3.fromRGB(22, 34, 26), trim = Color3.fromRGB(45, 235, 130), mat = Enum.Material.Slate, trimMat = Enum.Material.Neon },
+}
+
+local function clearDecorativeSafeZones()
+	for _, ch in ipairs(decorativeSafeFolder:GetChildren()) do
+		pcall(function() ch:Destroy() end)
+	end
+end
+
+local function spawnRandomDecorativeZone(originPos)
+	clearDecorativeSafeZones()
+	local angle = randSafeRng:NextNumber(0, math.pi * 2)
+	local dist = randSafeRng:NextNumber(18, 55)
+	local heightBoost = randSafeRng:NextNumber(6, 18)
+	local centerPos = Vector3.new(
+		originPos.X + math.cos(angle) * dist,
+		originPos.Y + heightBoost,
+		originPos.Z + math.sin(angle) * dist
+	)
+
+	local pal = DECOR_PALETTES[randSafeRng:NextInteger(1, #DECOR_PALETTES)]
+	local padSize = Vector3.new(14, 1.5, 14)
+
+	local model = create("Model", { Name = "SquidRandomSafeZone", Parent = decorativeSafeFolder })
+	local mainPart = create("Part", {
+		Name = "DecorSafePlatform",
+		Size = padSize,
+		Position = centerPos,
+		Anchored = true,
+		CanCollide = true,
+		Material = pal.mat,
+		Color = pal.main,
+		TopSurface = Enum.SurfaceType.Smooth,
+		BottomSurface = Enum.SurfaceType.Smooth,
+		Parent = model,
+	})
+	create("SelectionBox", {
+		Adornee = mainPart,
+		Color3 = pal.trim,
+		LineThickness = 0.05,
+		SurfaceColor3 = pal.trim,
+		SurfaceTransparency = 0.85,
+		Parent = model,
+	})
+
+	local barThick = 0.6
+	local barH = 1.1
+	local halfX = padSize.X / 2
+	local halfZ = padSize.Z / 2
+	local borderSpecs = {
+		{ Vector3.new(padSize.X, barH, barThick), Vector3.new(0, barH / 2, -halfZ + barThick / 2) },
+		{ Vector3.new(padSize.X, barH, barThick), Vector3.new(0, barH / 2, halfZ - barThick / 2) },
+		{ Vector3.new(barThick, barH, padSize.Z), Vector3.new(-halfX + barThick / 2, barH / 2, 0) },
+		{ Vector3.new(barThick, barH, padSize.Z), Vector3.new(halfX - barThick / 2, barH / 2, 0) },
+	}
+	for _, spec in ipairs(borderSpecs) do
+		create("Part", {
+			Name = "DecorTrim",
+			Size = spec[1],
+			CFrame = mainPart.CFrame * CFrame.new(spec[2]),
+			Anchored = true,
+			CanCollide = false,
+			Material = pal.trimMat,
+			Color = pal.trim,
+			Parent = model,
+		})
+	end
+
+	local pillarOffsets = {
+		Vector3.new(-halfX + 0.8, 2.2, -halfZ + 0.8),
+		Vector3.new(halfX - 0.8, 2.2, -halfZ + 0.8),
+		Vector3.new(-halfX + 0.8, 2.2, halfZ - 0.8),
+		Vector3.new(halfX - 0.8, 2.2, halfZ - 0.8),
+	}
+	for _, pOff in ipairs(pillarOffsets) do
+		create("Part", {
+			Name = "DecorPillar",
+			Size = Vector3.new(0.7, 4.4, 0.7),
+			CFrame = mainPart.CFrame * CFrame.new(pOff),
+			Anchored = true,
+			CanCollide = false,
+			Material = pal.trimMat,
+			Color = pal.trim,
+			Transparency = 0.2,
+			Parent = model,
+		})
+	end
+
+	local standCF = CFrame.new(centerPos + Vector3.new(0, (padSize.Y / 2) + 3, 0))
+	return standCF, math.floor(dist), math.floor(heightBoost)
+end
+
+-- Ghorfa mghloqa: 4 jdran + ard, bla bab (local, ghir nta kat-chouf-ha)
+local function buildClosedRoom(center, withCeiling)
+	clearDecorativeSafeZones()
+	local W, H, T = 16, 12, 1 -- 3ard/tol, 3ola l-jdar, s-mk
+	local pal = DECOR_PALETTES[math.random(1, #DECOR_PALETTES)]
+	local model = create("Model", { Name = "SquidClosedRoom", Parent = decorativeSafeFolder })
+	local function block(name, size, offset, mat, col, trans)
+		return create("Part", {
+			Name = name, Size = size, CFrame = CFrame.new(center + offset), Anchored = true, CanCollide = true,
+			CanQuery = true, Material = mat, Color = col, Transparency = trans or 0, TopSurface = Enum.SurfaceType.Smooth,
+			BottomSurface = Enum.SurfaceType.Smooth, Parent = model,
+		})
+	end
+	-- ard
+	block("Floor", Vector3.new(W + T * 2, T, W + T * 2), Vector3.new(0, -T / 2, 0), pal.mat, pal.main)
+	-- sa9f (l-7ayt l-5amis)
+	if withCeiling then block("Ceiling", Vector3.new(W + T * 2, T, W + T * 2), Vector3.new(0, H + T / 2, 0), pal.mat, pal.main) end
+	-- 4 jdran
+	local y = H / 2
+	block("Wall1", Vector3.new(W + T * 2, H, T), Vector3.new(0, y, -(W + T) / 2), pal.mat, pal.main)
+	block("Wall2", Vector3.new(W + T * 2, H, T), Vector3.new(0, y, (W + T) / 2), pal.mat, pal.main)
+	block("Wall3", Vector3.new(T, H, W + T * 2), Vector3.new(-(W + T) / 2, y, 0), pal.mat, pal.main)
+	block("Wall4", Vector3.new(T, H, W + T * 2), Vector3.new(( W + T) / 2, y, 0), pal.mat, pal.main)
+	-- khat neon sghir 3la kol jdar bach t-tban zwina
+	for i, off in ipairs({ Vector3.new(0, 0.3, -(W + T) / 2 + T / 2 + 0.05), Vector3.new(0, 0.3, (W + T) / 2 - T / 2 - 0.05) }) do
+		block("Trim" .. i, Vector3.new(W, 0.4, 0.1), off, pal.trimMat, pal.trim)
+	end
+	return CFrame.new(center + Vector3.new(0, 3.2, 0))
+end
+
+local function teleportToCFrame(targetCF, lbl)
+	local root, hum = getRoot(), getHum()
+	if not root then
+		Fluent:Notify({ Title = lbl or "Teleport", Content = "Character or HumanoidRootPart not found.", Duration = 4 })
+		return
+	end
+	stopRlglGuard()
+	if hum then
+		hum.Sit = false
+		pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.CFrame = targetCF + Vector3.new(0, 2, 0)
+	lastSafeCFrame = root.CFrame
+	Fluent:Notify({ Title = lbl or "Teleport", Content = "Teleported successfully.", Duration = 3 })
+end
+
+-- Jump Rope: freeze rope (safe: freezes rope parts/constraints without touching Map/Maps/Workspace or Glass Bridge)
+local freezeRopeConn
+local freezeRopeSaved = {}
+
+local ROPE_PROTECTED_NAMES = {
+	workspace = true,
+	map = true,
+	maps = true,
+	jumprope = true,
+	["jump rope"] = true,
+	jump_rope = true,
+	glass = true,
+	glasses = true,
+	glassbridge = true,
+	["glass bridge"] = true,
+	glass_bridge = true,
+	lobby = true,
+	mapspawner = true,
+	spawn = true,
+	spawns = true,
+	lighting = true,
+	replicatedstorage = true,
+	players = true,
+	camera = true,
+}
+
+local function isRopeProtectedContainer(inst)
+	if not inst or inst == workspace or inst == game then return true end
+	local low = string.lower(inst.Name)
+	if ROPE_PROTECTED_NAMES[low] then return true end
+	if string.find(low, "glass", 1, true) or string.find(low, "bridge", 1, true) then
+		return true
+	end
+	if inst:IsA("Folder") or inst:IsA("Model") then
+		local ok, count = pcall(function() return #inst:GetDescendants() end)
+		if ok and count > 25 then
+			return true
+		end
+	end
+	return false
+end
+
+local function isRopeInsideGlassBridge(inst)
+	local cur = inst
+	while cur and cur ~= workspace do
+		local low = string.lower(cur.Name)
+		if string.find(low, "glass", 1, true) or string.find(low, "bridge", 1, true) then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function isFreezableRopeTarget(inst)
+	if not inst or not inst.Parent then return false end
+	if isRopeProtectedContainer(inst) or isRopeInsideGlassBridge(inst) then return false end
+
+	if inst:IsA("RopeConstraint") or inst:IsA("SpringConstraint") or inst:IsA("RodConstraint") then
+		return true
+	end
+
+	if inst:IsA("BasePart") then
+		local low = string.lower(inst.Name)
+		if low == "rope" or low == "jumprope" or low == "jump_rope" or low == "skiprope" then
+			return true
+		end
+		if string.find(low, "rope", 1, true) and not string.find(low, "floor", 1, true) and not string.find(low, "platform", 1, true) then
+			local ok, sz = pcall(function() return inst.Size end)
+			if ok and sz and sz.Magnitude < 80 then
+				return true
+			end
+		end
+		if inst.Parent and string.lower(inst.Parent.Name) == "rope" then
+			local ok, sz = pcall(function() return inst.Size end)
+			if ok and sz and sz.Magnitude < 80 then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function getFreezeRopeTargets()
+	local targets = {}
+	local seen = {}
+	local function addTarget(obj)
+		if obj and not seen[obj] and isFreezableRopeTarget(obj) then
+			seen[obj] = true
+			table.insert(targets, obj)
+		end
+	end
+
+	for _, mapName in ipairs({ "Map", "Maps" }) do
+		local m = workspace:FindFirstChild(mapName)
+		if m then
+			for _, jrName in ipairs({ "JumpRope", "Jump Rope", "Jump_Rope" }) do
+				local jr = m:FindFirstChild(jrName)
+				if jr then
+					for _, rName in ipairs({ "Rope", "Ropes", "SkipRope" }) do
+						local rObj = jr:FindFirstChild(rName)
+						if rObj then
+							addTarget(rObj)
+							for _, desc in ipairs(rObj:GetDescendants()) do
+								addTarget(desc)
+							end
+						end
+					end
+					for _, desc in ipairs(jr:GetDescendants()) do
+						addTarget(desc)
+					end
+				end
+			end
+		end
+	end
+
+	return targets
+end
+
+local function restoreFrozenRope()
+	for inst, saved in pairs(freezeRopeSaved) do
+		freezeRopeSaved[inst] = nil
+		if inst and inst.Parent then
+			pcall(function()
+				if inst:IsA("BasePart") then
+					if saved.Anchored ~= nil then inst.Anchored = saved.Anchored end
+				elseif inst:IsA("RopeConstraint") or inst:IsA("SpringConstraint") or inst:IsA("RodConstraint") then
+					if saved.Length ~= nil then inst.Length = saved.Length end
+					if saved.MaxLength ~= nil then inst.MaxLength = saved.MaxLength end
+					if saved.Enabled ~= nil then inst.Enabled = saved.Enabled end
+				end
+			end)
+		end
+	end
+end
+
+local function freezeSingleRopeInst(inst)
+	if not isFreezableRopeTarget(inst) then return end
+	if inst:IsA("BasePart") then
+		if not freezeRopeSaved[inst] then
+			freezeRopeSaved[inst] = { Anchored = inst.Anchored }
+		end
+		pcall(function()
+			inst.Anchored = true
+			inst.AssemblyLinearVelocity = Vector3.zero
+			inst.AssemblyAngularVelocity = Vector3.zero
+		end)
+	elseif inst:IsA("RopeConstraint") or inst:IsA("SpringConstraint") or inst:IsA("RodConstraint") then
+		if not freezeRopeSaved[inst] then
+			freezeRopeSaved[inst] = {
+				Length = inst.Length,
+				MaxLength = inst.MaxLength,
+				Enabled = inst.Enabled,
+			}
+		end
+		pcall(function()
+			if inst:IsA("RopeConstraint") or inst:IsA("RodConstraint") then
+				inst.Length = 0
+			end
+			if inst:IsA("RopeConstraint") then
+				inst.MaxLength = 0
+			end
+			inst.Enabled = false
+		end)
+	end
+end
+
+local function freezeRopeInstances()
+	local targets = getFreezeRopeTargets()
+	for _, obj in ipairs(targets) do
+		freezeSingleRopeInst(obj)
+		for _, desc in ipairs(obj:GetDescendants()) do
+			freezeSingleRopeInst(desc)
+		end
+	end
+end
+
+local function setFreezeRope(enabled)
+	States.FreezeRope = enabled
+	if freezeRopeConn then freezeRopeConn:Disconnect(); freezeRopeConn = nil end
+	if enabled then
+		freezeRopeInstances()
+		local lastScan = 0
+		freezeRopeConn = RunService.Heartbeat:Connect(function()
+			if not States.FreezeRope then return end
+			local now = os.clock()
+			if now - lastScan >= 0.4 then
+				lastScan = now
+				freezeRopeInstances()
+			end
+		end)
+	else
+		restoreFrozenRope()
+		freezeRopeSaved = {}
+	end
+end
+
+-- Fly
+local flyGyro, flyVel
+local function stopFly()
+	if flyGyro then flyGyro:Destroy(); flyGyro = nil end
+	if flyVel then flyVel:Destroy(); flyVel = nil end
+	local hum = getHum()
+	if hum then hum.PlatformStand = false end
+end
+
+local function startFly()
+	stopFly()
+	local root, hum = getRoot(), getHum()
+	if not (root and hum) then return end
+	hum.PlatformStand = true
+	flyGyro = create("BodyGyro", { P = 9e4, MaxTorque = Vector3.new(9e9, 9e9, 9e9), CFrame = root.CFrame, Parent = root })
+	flyVel = create("BodyVelocity", { Velocity = Vector3.zero, MaxForce = Vector3.new(9e9, 9e9, 9e9), Parent = root })
+end
+
+-- Noclip
+local noclipSaved = {}
+local function setNoclip(enabled)
+	if enabled then
+		local char = LocalPlayer.Character
+		if not char then return end
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				if noclipSaved[part] == nil then noclipSaved[part] = part.CanCollide end
+				if part.CanCollide then part.CanCollide = false end
+			end
+		end
+	else
+		for part, was in pairs(noclipSaved) do
+			noclipSaved[part] = nil
+			if part and part.Parent then pcall(function() part.CanCollide = was end) end
+		end
+	end
+end
+
+-- Anti Push
+local function applyAntiPush()
+	if not States.AntiPush or States.Fly then return end
+	local char = LocalPlayer.Character
+	local root, hum = getRoot(), getHum()
+	if not (char and root and hum) then return end
+
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("BodyVelocity") or desc:IsA("BodyThrust") then
+			pcall(function() desc:Destroy() end)
+		elseif desc:IsA("LinearVelocity") or desc:IsA("VectorForce") then
+			pcall(function() desc.Enabled = false end)
+		end
+	end
+
+	local vel = root.AssemblyLinearVelocity
+	local flatVel = Vector3.new(vel.X, 0, vel.Z)
+	local expectedSpeed = (States.Speed and States.WalkSpeed or hum.WalkSpeed) + 8
+
+	if hum.MoveDirection.Magnitude < 0.05 then
+		if flatVel.Magnitude > 6 then
+			pcall(function()
+				root.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
+				root.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+	elseif flatVel.Magnitude > expectedSpeed then
+		local clamped = flatVel.Unit * expectedSpeed
+		pcall(function() root.AssemblyLinearVelocity = Vector3.new(clamped.X, vel.Y, clamped.Z) end)
+	end
+end
+
+-- Sky Squid Anti Fall (local safety floor)
+local ANTI_FALL_SIZE = Vector3.new(260, 2, 260)
+local antiFallFloor, antiFallFloorY
+
+local function destroyAntiFallFloor()
+	if antiFallFloor then pcall(function() antiFallFloor:Destroy() end); antiFallFloor = nil end
+end
+
+local function setAntiFall(enabled)
+	States.AntiFall = enabled
+	destroyAntiFallFloor()
+	antiFallFloorY = nil
+	if not enabled then return end
+	local root, hum = getRoot(), getHum()
+	if not (root and hum) then return end
+	local feet = (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
+	antiFallFloorY = root.Position.Y - feet - (ANTI_FALL_SIZE.Y / 2) - 1
+	antiFallFloor = create("Part", {
+		Name = "SquidSkyAntiFallFloor", Size = ANTI_FALL_SIZE, Anchored = true, CanCollide = true, CanQuery = false,
+		CastShadow = false, Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(45, 210, 130), Transparency = 0.75,
+		CFrame = CFrame.new(root.Position.X, antiFallFloorY, root.Position.Z), Parent = workspace,
+	})
+end
+
+local function updateAntiFall()
+	if not States.AntiFall or States.Fly then return end
+	local root, hum = getRoot(), getHum()
+	if not (root and hum) then return end
+	if not antiFallFloor or not antiFallFloor.Parent then setAntiFall(true); return end
+
+	local feet = (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
+	local currentFeetY = root.Position.Y - feet
+	if hum.FloorMaterial ~= Enum.Material.Air and currentFeetY - 2 > (antiFallFloorY + ANTI_FALL_SIZE.Y / 2) then
+		antiFallFloorY = currentFeetY - (ANTI_FALL_SIZE.Y / 2) - 1
+	end
+	pcall(function()
+		antiFallFloor.CFrame = CFrame.new(root.Position.X, antiFallFloorY, root.Position.Z)
+		if root.AssemblyLinearVelocity.Y < -55 then
+			root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, -20, root.AssemblyLinearVelocity.Z)
+		end
+	end)
+end
+
+-- Instant Fall Snap
+local function updateFallSnap(dt)
+	if snapCooldown > 0 then snapCooldown = math.max(0, snapCooldown - dt) end
+	if not States.FallSnap or States.Fly then return end
+	local root, hum = getRoot(), getHum()
+	if not (root and hum) or hum.Health <= 0 then return end
+
+	local state = hum:GetState()
+	local isGrounded = hum.FloorMaterial ~= Enum.Material.Air
+		and state ~= Enum.HumanoidStateType.Freefall
+		and state ~= Enum.HumanoidStateType.FallingDown
+		and state ~= Enum.HumanoidStateType.Ragdoll
+		and math.abs(root.AssemblyLinearVelocity.Y) < 12
+
+	if isGrounded then lastSafeCFrame = root.CFrame; return end
+
+	if lastSafeCFrame and snapCooldown <= 0 then
+		local droppedFar = root.Position.Y < (lastSafeCFrame.Position.Y - 4.5)
+		local knockedDown = state == Enum.HumanoidStateType.FallingDown
+			or state == Enum.HumanoidStateType.Ragdoll
+			or (root.AssemblyLinearVelocity.Y < -28 and root.Position.Y < (lastSafeCFrame.Position.Y - 1.5))
+		if droppedFar or knockedDown then
+			snapCooldown = 0.2
+			pcall(function()
+				hum.Sit = false
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+				root.CFrame = lastSafeCFrame + Vector3.new(0, 1, 0)
+			end)
+		end
+	end
+end
+
+-- Shift Lock
+local function setShiftLock(enabled)
+	States.ShiftLock = enabled
+	if not enabled then
+		if UserInputService.MouseEnabled then UserInputService.MouseBehavior = Enum.MouseBehavior.Default end
+		local hum = getHum()
+		if hum then
+			hum.AutoRotate = true
+			hum.CameraOffset = Vector3.new(0, 0, 0)
+		end
+	end
+end
+
+-- Platform
+local PLATFORM_SIZE = Vector3.new(10, 1, 10)
+local platform, platformConn, platformY
+
+local function setPlatform(enabled)
+	if platformConn then platformConn:Disconnect(); platformConn = nil end
+	if platform then platform:Destroy(); platform = nil end
+	States.Platform = enabled
+	if not enabled then return end
+	local root, hum = getRoot(), getHum()
+	if not (root and hum) then return end
+	local feet = (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
+	platformY = root.Position.Y - feet - PLATFORM_SIZE.Y / 2
+	platform = create("Part", {
+		Name = "SquidPlatform", Size = PLATFORM_SIZE, Anchored = true, CanCollide = true, CanQuery = false, CastShadow = false,
+		Material = Enum.Material.Neon, Color = Color3.fromRGB(120, 160, 255), Transparency = 0.6,
+		CFrame = CFrame.new(root.Position.X, platformY, root.Position.Z), Parent = workspace,
+	})
+	platformConn = RunService.Heartbeat:Connect(function()
+		local r = getRoot()
+		if r and platform then platform.CFrame = CFrame.new(r.Position.X, platformY, r.Position.Z) end
+	end)
+end
+
+-- Glass Bridge: for troll plays fake glass (local floor under feet)
+local FAKE_GLASS_FLOOR_SIZE = Vector3.new(12, 1, 12)
+local fakeGlassFloor, fakeGlassConn, fakeGlassY
+
+local function setFakeGlassFloor(enabled)
+	if fakeGlassConn then fakeGlassConn:Disconnect(); fakeGlassConn = nil end
+	if fakeGlassFloor then fakeGlassFloor:Destroy(); fakeGlassFloor = nil end
+	fakeGlassY = nil
+	States.FakeGlassFloor = enabled
+	if not enabled then return end
+
+	local root, hum = getRoot(), getHum()
+	if not (root and hum) then return end
+	local feet = (hum.RigType == Enum.HumanoidRigType.R6) and 3 or (hum.HipHeight + root.Size.Y / 2)
+	fakeGlassY = root.Position.Y - feet - (FAKE_GLASS_FLOOR_SIZE.Y / 2)
+
+	fakeGlassFloor = create("Part", {
+		Name = "SquidFakeGlassTrollFloor",
+		Size = FAKE_GLASS_FLOOR_SIZE,
+		Anchored = true,
+		CanCollide = true,
+		CanQuery = false,
+		CastShadow = false,
+		Material = Enum.Material.Glass,
+		Color = Color3.fromRGB(80, 220, 170),
+		Transparency = 0.65,
+		CFrame = CFrame.new(root.Position.X, fakeGlassY, root.Position.Z),
+		Parent = workspace,
+	})
+
+	fakeGlassConn = RunService.Heartbeat:Connect(function()
+		local r = getRoot()
+		if r and fakeGlassFloor and fakeGlassY then
+			fakeGlassFloor.CFrame = CFrame.new(r.Position.X, fakeGlassY, r.Position.Z)
+		end
+	end)
+end
+
+-- Glass Bridge: Place a Part in Fake Glass (places walkable parts over detected fake glass panes)
+local fakeGlassPartsFolder = create("Folder", { Name = "SquidFakeGlassParts", Parent = workspace })
+local placedFakeParts = {}
+local placeFakeGlassConn
+local fakeGlassPlacedActive = false
+
+local function clearPlacedFakeGlassParts()
+	fakeGlassPlacedActive = false
+	if placeFakeGlassConn then placeFakeGlassConn:Disconnect(); placeFakeGlassConn = nil end
+	for part, overlay in pairs(placedFakeParts) do
+		if overlay and overlay.Parent then pcall(function() overlay:Destroy() end) end
+		placedFakeParts[part] = nil
+	end
+	for _, ch in ipairs(fakeGlassPartsFolder:GetChildren()) do
+		pcall(function() ch:Destroy() end)
+	end
+end
+
+local function getAllGlassCandidateParts()
+	local list = {}
+	local glassesFolder = getGlassesFolder()
+	if glassesFolder then
+		for _, desc in ipairs(glassesFolder:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				table.insert(list, desc)
+			end
+		end
+	else
+		for _, mapName in ipairs({ "Maps", "Map" }) do
+			local m = workspace:FindFirstChild(mapName)
+			local glass = m and m:FindFirstChild("Glass")
+			if glass then
+				for _, desc in ipairs(glass:GetDescendants()) do
+					if desc:IsA("BasePart") then
+						table.insert(list, desc)
+					end
+				end
+			end
+		end
+	end
+	return list
+end
+
+local function isGlassFake(part)
+	if not part or not part:IsA("BasePart") then return false end
+	if part:IsDescendantOf(fakeGlassPartsFolder) then return false end
+	local lowName = string.lower(part.Name)
+	if string.find(lowName, "fake", 1, true) or string.find(lowName, "break", 1, true) or string.find(lowName, "trap", 1, true) then
+		return true
+	end
+	for _, attrName in ipairs({ "Fake", "IsFake", "Breakable", "Broken", "Trap" }) do
+		local okA, attrVal = pcall(function() return part:GetAttribute(attrName) end)
+		if okA and attrVal == true then return true end
+	end
+	local okC, coll = pcall(function() return part.CanCollide end)
+	local okT, trans = pcall(function() return part.Transparency end)
+	if (okC and coll == false) or (okT and trans >= 0.85) then
+		return true
+	end
+	return false
+end
+
+local function placePartsInFakeGlassOnce()
+	local candidates = getAllGlassCandidateParts()
+	local count = 0
+	for _, part in ipairs(candidates) do
+		if isGlassFake(part) and not placedFakeParts[part] then
+			local okSz, sz = pcall(function() return part.Size end)
+			local okCf, cf = pcall(function() return part.CFrame end)
+			if okSz and okCf and sz and cf then
+				local partThick = math.max(sz.Y, 1.2)
+				local overlay = create("Part", {
+					Name = "SquidSafeFakeGlassPart",
+					Size = Vector3.new(sz.X, partThick, sz.Z),
+					CFrame = cf,
+					Anchored = true,
+					CanCollide = true,
+					CanTouch = true,
+					CanQuery = true,
+					CastShadow = false,
+					Material = Enum.Material.Glass,
+					Color = Color3.fromRGB(35, 220, 110),
+					Transparency = 0.45,
+					Parent = fakeGlassPartsFolder,
+				})
+				placedFakeParts[part] = overlay
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
+local function setPlaceAPartInFakeGlass(enabled)
+	if enabled then
+		fakeGlassPlacedActive = true
+		local added = placePartsInFakeGlassOnce()
+		if placeFakeGlassConn then placeFakeGlassConn:Disconnect(); placeFakeGlassConn = nil end
+		local lastScan = 0
+		placeFakeGlassConn = RunService.Heartbeat:Connect(function()
+			if not fakeGlassPlacedActive then return end
+			local now = os.clock()
+			if now - lastScan >= 0.75 then
+				lastScan = now
+				placePartsInFakeGlassOnce()
+			end
+		end)
+		Fluent:Notify({
+			Title = "Glass Bridge",
+			Content = "Place a Part in Fake Glass ON (" .. tostring(added) .. " fake panes reinforced).",
+			Duration = 3,
+		})
+	else
+		clearPlacedFakeGlassParts()
+		Fluent:Notify({
+			Title = "Glass Bridge",
+			Content = "Place a Part in Fake Glass OFF (parts removed).",
+			Duration = 3,
+		})
+	end
+end
+
+-- Fake Headless (local)
+local savedHeadProps = {}
+local function applyFakeHeadless(enabled)
+	States.FakeHeadless = enabled
+	local char = LocalPlayer.Character
+	if not char then return end
+	local head = char:FindFirstChild("Head")
+	if enabled then
+		if head and head:IsA("BasePart") then
+			if savedHeadProps.Transparency == nil then
+				savedHeadProps.Transparency = head.Transparency
+				savedHeadProps.LocalTransparencyModifier = head.LocalTransparencyModifier
+				savedHeadProps.Decals = {}
+				savedHeadProps.HatParts = {}
+				for _, d in ipairs(head:GetDescendants()) do
+					if d:IsA("Decal") or d:IsA("Texture") then savedHeadProps.Decals[d] = d.Transparency end
+				end
+				for _, acc in ipairs(char:GetChildren()) do
+					if acc:IsA("Accoutrement") and acc.AttachmentPoint then
+						local handle = acc:FindFirstChild("Handle")
+						if handle and handle:IsA("BasePart") and handle:FindFirstChild("HatAttachment") then
+							savedHeadProps.HatParts[handle] = handle.Transparency
+						end
+					end
+				end
+			end
+			head.Transparency = 1
+			head.LocalTransparencyModifier = 1
+			for d in pairs(savedHeadProps.Decals or {}) do pcall(function() d.Transparency = 1 end) end
+			for h in pairs(savedHeadProps.HatParts or {}) do pcall(function() h.Transparency = 1 end) end
+		end
+	else
+		if head and head:IsA("BasePart") and savedHeadProps.Transparency ~= nil then
+			head.Transparency = savedHeadProps.Transparency
+			head.LocalTransparencyModifier = savedHeadProps.LocalTransparencyModifier or 0
+		end
+		for d, tr in pairs(savedHeadProps.Decals or {}) do
+			if d and d.Parent then pcall(function() d.Transparency = tr end) end
+		end
+		for h, tr in pairs(savedHeadProps.HatParts or {}) do
+			if h and h.Parent then pcall(function() h.Transparency = tr end) end
+		end
+		savedHeadProps = {}
+	end
+end
+
+--------------------------------------------------------------------
+-- PLAYER LOOPS
+--------------------------------------------------------------------
+local reviveLastCF, reviveDeathCF
+local function hookDeath(char)
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	hum.Died:Connect(function()
+		if States.AutoRevive then reviveDeathCF = reviveLastCF end
+	end)
+end
+if LocalPlayer.Character then task.spawn(hookDeath, LocalPlayer.Character) end
+
+track(RunService.Heartbeat:Connect(function(dt)
+	local hum = getHum()
+	if not hum then return end
+	if States.AutoRevive and hum.Health > 0 then
+		local r = getRoot()
+		if r then reviveLastCF = r.CFrame end
+	end
+	if States.Speed then hum.WalkSpeed = States.WalkSpeed end
+	if States.AntiPush then applyAntiPush() end
+	if States.AntiFall then updateAntiFall() end
+	if States.FallSnap then updateFallSnap(dt) end
+	if States.FakeHeadless then
+		local head = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Head")
+		if head and head:IsA("BasePart") then
+			head.Transparency = 1
+			head.LocalTransparencyModifier = 1
+		end
+	end
+end))
+
+track(RunService.RenderStepped:Connect(function()
+	local root, hum = getRoot(), getHum()
+	if States.Fly and root and hum and flyGyro and flyVel then
+		local camCF = Camera.CFrame
+		flyGyro.CFrame = camCF
+		local moveDir = Vector3.zero
+		if hum.MoveDirection.Magnitude > 0 then
+			local flatLook = safeUnit(Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z))
+			local flatRight = safeUnit(Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z))
+			moveDir = (camCF.LookVector * hum.MoveDirection:Dot(flatLook)) + (camCF.RightVector * hum.MoveDirection:Dot(flatRight))
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or States.FlyUp or hum.Jump then moveDir = moveDir + Vector3.new(0, 1, 0) end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or States.FlyDown then moveDir = moveDir - Vector3.new(0, 1, 0) end
+		flyVel.Velocity = moveDir.Magnitude > 0 and (moveDir.Unit * States.FlySpeed) or Vector3.zero
+	end
+end))
+
+track(RunService.Stepped:Connect(function()
+	if States.Noclip or States.NoclipForce then setNoclip(true) end
+end))
+
+track(UserInputService.JumpRequest:Connect(function()
+	if States.InfJump then
+		local hum = getHum()
+		if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end))
+
+pcall(function() RunService:UnbindFromRenderStep("SquidShiftLock") end)
+RunService:BindToRenderStep("SquidShiftLock", Enum.RenderPriority.Camera.Value + 1, function()
+	if not States.ShiftLock then return end
+	local hum, root = getHum(), getRoot()
+	if not (hum and root) then return end
+	hum.AutoRotate = false
+	hum.CameraOffset = Vector3.new(1.75, 0, 0)
+	if UserInputService.MouseEnabled then
+		local locked = States.ForceLockMouse or not isUiOpen()
+		UserInputService.MouseBehavior = locked and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+	end
+	if not States.Fly then
+		local look = Camera.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.001 then root.CFrame = CFrame.new(root.Position, root.Position + flat.Unit) end
+	end
+end)
+
+track(LocalPlayer.CharacterAdded:Connect(function(newChar)
+	task.spawn(hookDeath, newChar)
+	noclipSaved = {}
+	stopRlglGuard()
+	savedHeadProps = {}
+	lastSafeCFrame = nil
+	snapCooldown = 0
+	destroyAntiFallFloor()
+	task.wait(0.35)
+	if States.Fly then startFly() end
+	if States.ShiftLock then setShiftLock(true) end
+	if States.Platform then setPlatform(true) end
+	if States.FakeGlassFloor then setFakeGlassFloor(true) end
+	if States.AntiFall then setAntiFall(true) end
+	if States.FakeHeadless then applyFakeHeadless(true) end
+	if States.AutoRevive and reviveDeathCF then
+		local r = newChar:WaitForChild("HumanoidRootPart", 5)
+		if r then
+			task.wait(0.4)
+			pcall(function()
+				r.AssemblyLinearVelocity = Vector3.zero
+				r.CFrame = reviveDeathCF + Vector3.new(0, 3, 0)
+			end)
+			Fluent:Notify({ Title = "Auto Revive", Content = "Returned to where you died.", Duration = 3 })
+		end
+		reviveDeathCF = nil
+	end
+end))
+
+--------------------------------------------------------------------
+-- ESP (Player ESP + Hide & Seek Role ESP + Safe Glass ESP)
+--------------------------------------------------------------------
+local hasDrawing = pcall(function() Drawing.new("Line"):Remove() end)
+
+local espFolder = create("Folder", { Name = "SquidESP", Parent = guiParent })
+local espObjects = {}
+local glassEspObjects = {}
+
+local function getPlayerRole(player)
+	local ok, raw = pcall(function() return player:GetAttribute("HideNSeek_Team") end)
+	if ok and type(raw) == "string" and raw ~= "" then
+		local low = string.lower(raw)
+		if low == "blue" or string.find(low, "hide", 1, true) then return "HIDER", ESP.HiderColor end
+		return "SEEKER", ESP.SeekerColor
+	end
+	return nil, nil
+end
+
+--------------------------------------------------------------------
+-- HIDE N' SEEK HITBOX + AUTO KILL BLUE TEAM (ATTACH + AUTO SWING)
+--------------------------------------------------------------------
+local HB = {
+	Enabled = false, Target = "Hiders", Size = 8, Transparency = 0.65, Color = Color3.fromRGB(255, 80, 80),
+}
+local hbSaved = {}
+
+local function restoreHitbox(part)
+	local s = hbSaved[part]
+	if not s then return end
+	hbSaved[part] = nil
+	if part and part.Parent then
+		pcall(function()
+			part.Size = s.Size
+			part.Transparency = s.Transparency
+			part.CanCollide = s.CanCollide
+			part.Massless = s.Massless
+			part.Color = s.Color
+			part.Material = s.Material
+		end)
+	end
+end
+
+local function restoreAllHitboxes()
+	for part in pairs(hbSaved) do restoreHitbox(part) end
+end
+
+local function updateHitboxes()
+	if not HB.Enabled then
+		if next(hbSaved) then restoreAllHitboxes() end
+		return
+	end
+	local size = Vector3.new(HB.Size, HB.Size, HB.Size)
+	local active = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if root and root:IsA("BasePart") and hum and hum.Health > 0 then
+				local role = getPlayerRole(player)
+				local match = HB.Target == "Everyone"
+					or (HB.Target == "Hiders" and role == "HIDER")
+					or (HB.Target == "Seekers" and role == "SEEKER")
+				if match then
+					active[root] = true
+					if not hbSaved[root] then
+						hbSaved[root] = {
+							Size = root.Size, Transparency = root.Transparency, CanCollide = root.CanCollide,
+							Massless = root.Massless, Color = root.Color, Material = root.Material,
+						}
+					end
+					pcall(function()
+						if root.Size ~= size then root.Size = size end
+						root.Transparency = HB.Transparency
+						root.Color = HB.Color
+						root.Material = Enum.Material.Neon
+						root.CanCollide = false
+						root.Massless = true
+					end)
+				end
+			end
+		end
+	end
+	for part in pairs(hbSaved) do
+		if not active[part] then restoreHitbox(part) end
+	end
+end
+track(RunService.Heartbeat:Connect(updateHitboxes))
+
+local autoKillConn, lastSwing = nil, 0
+local AK = { Dist = 2.5, Target = nil, NoTargetNotified = false }
+
+local KNIFE_WORDS = { "knife", "dagger", "blade", "machete", "sword", "katana", "axe", "bat", "weapon" }
+local function isKnifeName(n)
+	n = string.lower(n)
+	for _, w in ipairs(KNIFE_WORDS) do
+		if string.find(n, w, 1, true) then return true end
+	end
+	return false
+end
+
+-- l9a s-skin (knife) f l-character wla l-backpack
+local function findKnife()
+	local char = LocalPlayer.Character
+	local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+	local anyTool
+	for _, holder in ipairs({ char, bp }) do
+		if holder then
+			for _, t in ipairs(holder:GetChildren()) do
+				if t:IsA("Tool") then
+					if isKnifeName(t.Name) then return t end
+					anyTool = anyTool or t
+				end
+			end
+		end
+	end
+	return anyTool
+end
+
+local function equipKnife()
+	local hum = getHum()
+	local tool = findKnife()
+	if not (hum and tool) then return nil end
+	if tool.Parent ~= LocalPlayer.Character then
+		pcall(function() hum:EquipTool(tool) end)
+		if tool.Parent ~= LocalPlayer.Character then pcall(function() tool.Parent = LocalPlayer.Character end) end
+	end
+	return tool
+end
+
+local function validHider(plr)
+	if not plr or plr == LocalPlayer then return nil end
+	if getPlayerRole(plr) ~= "HIDER" then return nil end
+	local char = plr.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if root and hum and hum.Health > 0 and not char:FindFirstChildOfClass("ForceField") then return root, hum end
+	return nil
+end
+
+local function getClosestBlueTarget(maxDist)
+	local myRoot = getRoot()
+	if not myRoot then return nil, nil end
+	local bestPlr, bestRoot, bestD = nil, nil, maxDist or 500
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local root = validHider(plr)
+		if root then
+			local d = (myRoot.Position - root.Position).Magnitude
+			if d < bestD then bestD, bestPlr, bestRoot = d, plr, root end
+		end
+	end
+	return bestPlr, bestRoot
+end
+
+local function swingEquippedWeapon(targetChar)
+	local tool = equipKnife()
+	if tool then
+		pcall(function() tool:Activate() end)
+		local handle = tool:FindFirstChild("Handle")
+		if handle and targetChar and type(firetouchinterest) == "function" then
+			for _, pn in ipairs({ "HumanoidRootPart", "Head", "Torso", "UpperTorso" }) do
+				local part = targetChar:FindFirstChild(pn)
+				if part then
+					pcall(function()
+						firetouchinterest(part, handle, 0)
+						firetouchinterest(part, handle, 1)
+					end)
+				end
+			end
+		end
+	end
+	if type(mouse1click) == "function" then pcall(mouse1click) end
+end
+
+local akBlacklist = {}
+local akLastHp, akLastHpT = nil, 0
+
+local function setAutoKillBlue(enabled)
+	States.AutoKillBlue = enabled
+	if autoKillConn then autoKillConn:Disconnect(); autoKillConn = nil end
+	AK.Target = nil
+	AK.NoTargetNotified = false
+	akBlacklist = {}
+	akLastHp = nil
+	if not enabled then return end
+	if not findKnife() then
+		Fluent:Notify({ Title = "Auto Kill", Content = "No knife/tool found in your inventory yet. It will equip one when you get it.", Duration = 4 })
+	end
+
+	autoKillConn = RunService.Heartbeat:Connect(function()
+		if not States.AutoKillBlue then return end
+		local myRoot, myHum = getRoot(), getHum()
+		if not (myRoot and myHum) or myHum.Health <= 0 then AK.Target = nil return end
+
+		-- release a target that is gone, not a hider anymore, or does not lose health (invulnerable / bad target)
+		local tRoot, tHum
+		if AK.Target then tRoot, tHum = validHider(AK.Target) end
+		if AK.Target and tHum then
+			if akLastHp == nil or tHum.Health < akLastHp then akLastHp, akLastHpT = tHum.Health, os.clock() end
+			if os.clock() - akLastHpT > 3 then
+				akBlacklist[AK.Target] = os.clock() + 6
+				AK.Target, tRoot, tHum, akLastHp = nil, nil, nil, nil
+			end
+		end
+		if not tRoot then
+			AK.Target, akLastHp = nil, nil
+			local myPos = myRoot.Position
+			local bestPlr, bestD = nil, 1e9
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if not (akBlacklist[plr] and akBlacklist[plr] > os.clock()) then
+					local r, h = validHider(plr)
+					if r then
+						local d = (myPos - r.Position).Magnitude
+						if d < bestD then bestD, bestPlr, tRoot, tHum = d, plr, r, h end
+					end
+				end
+			end
+			if bestPlr then
+				AK.Target = bestPlr
+				akLastHp, akLastHpT = tHum.Health, os.clock()
+				AK.NoTargetNotified = false
+			elseif not AK.NoTargetNotified then
+				AK.NoTargetNotified = true
+				Fluent:Notify({ Title = "Auto Kill", Content = "No Blue Team (Hider) found.", Duration = 3 })
+			end
+		end
+		if not tRoot then return end
+
+		-- attach behind the target
+		local backPos = tRoot.Position - (tRoot.CFrame.LookVector * AK.Dist)
+		pcall(function()
+			myHum.Sit = false
+			myRoot.AssemblyLinearVelocity = Vector3.zero
+			myRoot.AssemblyAngularVelocity = Vector3.zero
+			myRoot.CFrame = CFrame.lookAt(backPos, Vector3.new(tRoot.Position.X, backPos.Y, tRoot.Position.Z))
+		end)
+		if os.clock() - lastSwing >= 0.1 then
+			lastSwing = os.clock()
+			swingEquippedWeapon(AK.Target and AK.Target.Character)
+		end
+	end)
+end
+
+-- reset the target after you respawn
+track(LocalPlayer.CharacterAdded:Connect(function() AK.Target = nil; akLastHp = nil end))
+
+local function isGlassSafe(part)
+	if not part or not part:IsA("BasePart") then return false end
+	local lowName = string.lower(part.Name)
+	if string.find(lowName, "fake", 1, true) or string.find(lowName, "break", 1, true) or string.find(lowName, "trap", 1, true) then
+		return false
+	end
+	for _, attrName in ipairs({ "Fake", "IsFake", "Breakable", "Broken", "Trap" }) do
+		local okA, attrVal = pcall(function() return part:GetAttribute(attrName) end)
+		if okA and attrVal == true then return false end
+	end
+	local okC, coll = pcall(function() return part.CanCollide end)
+	local okT, trans = pcall(function() return part.Transparency end)
+	if (okC and coll == false) or (okT and trans >= 0.85) then return false end
+	return true
+end
+
+local function clearGlassEsp()
+	for part, box in pairs(glassEspObjects) do
+		if box then pcall(function() box:Destroy() end) end
+		glassEspObjects[part] = nil
+	end
+end
+
+local function updateGlassEsp()
+	if not ESP.SafeGlassEsp then
+		if next(glassEspObjects) then clearGlassEsp() end
+		return
+	end
+	local glassesFolder = getGlassesFolder()
+	if not glassesFolder then clearGlassEsp(); return end
+
+	local active = {}
+	local camPos = Camera.CFrame.Position
+	for _, child in ipairs(glassesFolder:GetChildren()) do
+		if child:IsA("BasePart") and string.find(string.lower(child.Name), "pair", 1, true) and isGlassSafe(child) then
+			active[child] = true
+			local box = glassEspObjects[child]
+			if not box then
+				box = create("SelectionBox", {
+					Adornee = child, Color3 = ESP.SafeGlassColor, LineThickness = 0.04,
+					SurfaceColor3 = ESP.SafeGlassColor, SurfaceTransparency = 0.72, Parent = espFolder,
+				})
+				glassEspObjects[child] = box
+			end
+			box.Visible = (camPos - child.Position).Magnitude <= ESP.MaxDistance
+			box.Color3 = ESP.SafeGlassColor
+			box.SurfaceColor3 = ESP.SafeGlassColor
+		end
+	end
+	for part, box in pairs(glassEspObjects) do
+		if not active[part] then
+			if box then pcall(function() box:Destroy() end) end
+			glassEspObjects[part] = nil
+		end
+	end
+end
+
+local function removeEsp(player)
+	local d = espObjects[player]
+	if not d then return end
+	if d.Highlight then d.Highlight:Destroy() end
+	if d.Box then d.Box:Destroy() end
+	if d.Tag then d.Tag:Destroy() end
+	if d.RoleTag then d.RoleTag:Destroy() end
+	if d.Tracer then pcall(function() d.Tracer:Remove() end) end
+	if d.Skel then
+		for _, l in ipairs(d.Skel) do pcall(function() l:Remove() end) end
+	end
+	espObjects[player] = nil
+end
+
+local function clearEsp()
+	for player in pairs(espObjects) do removeEsp(player) end
+	clearGlassEsp()
+end
+
+local function buildEsp(player)
+	removeEsp(player)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (root and hum) then return nil end
+
+	local d = { Char = char, Root = root, Hum = hum }
+
+	d.Highlight = create("Highlight", {
+		Name = "SquidHL", Adornee = char, FillColor = ESP.Color, FillTransparency = 0.45,
+		OutlineColor = Color3.new(1, 1, 1), OutlineTransparency = 0.05,
+		DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Enabled = false, Parent = espFolder,
+	})
+
+	local box = create("BillboardGui", {
+		Adornee = root, AlwaysOnTop = true, LightInfluence = 0, Size = UDim2.fromScale(4.5, 6), Enabled = false, Parent = espFolder,
+	})
+	local frame = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Parent = box })
+	local boxStroke = create("UIStroke", { Thickness = 1.5, Parent = frame })
+	local hpBg = create("Frame", {
+		Position = UDim2.new(-0.07, 0, 0, 0), Size = UDim2.new(0.035, 0, 1, 0), BackgroundColor3 = Color3.new(0, 0, 0),
+		BorderSizePixel = 0, Parent = frame,
+	})
+	local hpFill = create("Frame", {
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Parent = hpBg,
+	})
+	d.Box, d.BoxStroke, d.HpBg, d.HpFill = box, boxStroke, hpBg, hpFill
+
+	local tag = create("BillboardGui", {
+		Adornee = root, AlwaysOnTop = true, LightInfluence = 0, Size = UDim2.fromOffset(200, 36),
+		StudsOffset = Vector3.new(0, 4.2, 0), Enabled = false, Parent = espFolder,
+	})
+	d.TagText = create("TextLabel", {
+		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 12,
+		TextStrokeTransparency = 0.3, TextColor3 = Color3.new(1, 1, 1), Text = player.Name, Parent = tag,
+	})
+	d.Tag = tag
+
+	local roleTag = create("BillboardGui", {
+		Adornee = root, AlwaysOnTop = true, LightInfluence = 0, Size = UDim2.fromOffset(220, 38),
+		StudsOffset = Vector3.new(0, 5.2, 0), Enabled = false, Parent = espFolder,
+	})
+	d.RoleLabel = create("TextLabel", {
+		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 12,
+		TextStrokeTransparency = 0.25, TextColor3 = Color3.new(1, 1, 1), Text = "", Parent = roleTag,
+	})
+	d.RoleTag = roleTag
+
+	espObjects[player] = d
+	return d
+end
+
+local R15_BONES = {
+	{ "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" },
+	{ "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" }, { "LeftLowerArm", "LeftHand" },
+	{ "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
+	{ "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" },
+	{ "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" },
+}
+local R6_BONES = {
+	{ "Head", "Torso" }, { "Torso", "Left Arm" }, { "Torso", "Right Arm" },
+	{ "Torso", "Left Leg" }, { "Torso", "Right Leg" },
+}
+
+local function hideSkeleton(d)
+	if d.Skel then
+		for _, line in ipairs(d.Skel) do line.Visible = false end
+	end
+end
+
+local function updateSkeleton(d, show)
+	if not hasDrawing then return end
+	local char = d.Char
+	local bones = char:FindFirstChild("UpperTorso") and R15_BONES or R6_BONES
+	d.Skel = d.Skel or {}
+	for i, pair in ipairs(bones) do
+		local line = d.Skel[i]
+		if not line then
+			line = Drawing.new("Line")
+			line.Thickness = 1.5
+			line.Transparency = 1
+			d.Skel[i] = line
+		end
+		local a, b = char:FindFirstChild(pair[1]), char:FindFirstChild(pair[2])
+		if show and a and b then
+			local pa, va = Camera:WorldToViewportPoint(a.Position)
+			local pb, vb = Camera:WorldToViewportPoint(b.Position)
+			if va and vb then
+				line.From = Vector2.new(pa.X, pa.Y)
+				line.To = Vector2.new(pb.X, pb.Y)
+				line.Color = ESP.Color
+				line.Visible = true
+			else
+				line.Visible = false
+			end
+		else
+			line.Visible = false
+		end
+	end
+	for i = #bones + 1, #d.Skel do d.Skel[i].Visible = false end
+end
+
+local function updateEsp()
+	updateGlassEsp()
+
+	if not (ESP.Chams or ESP.Box or ESP.Names or ESP.Health or ESP.Tracers or ESP.Skeleton or ESP.RoleEsp) then
+		if next(espObjects) then
+			for p in pairs(espObjects) do removeEsp(p) end
+		end
+		return
+	end
+
+	local camPos = Camera.CFrame.Position
+	local viewport = Camera.ViewportSize
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			local d = espObjects[player]
+			local char = player.Character
+			if char and (not d or d.Char ~= char or not d.Root.Parent) then d = buildEsp(player) end
+
+			if d and char then
+				local hp = math.max(d.Hum.Health, 0)
+				local pct = math.clamp(hp / math.max(d.Hum.MaxHealth, 1), 0, 1)
+				local dist = (camPos - d.Root.Position).Magnitude
+				local show = dist <= ESP.MaxDistance and hp > 0
+
+				local roleName, roleCol = getPlayerRole(player)
+				local showRole = ESP.RoleEsp and show and (roleName ~= nil)
+				local hl = d.Highlight
+				hl.Adornee = char
+				if showRole then
+					hl.FillColor = roleCol
+					hl.OutlineColor = Color3.new(1, 1, 1)
+					hl.Enabled = true
+				elseif ESP.Chams and show then
+					hl.FillColor = ESP.Color
+					hl.OutlineColor = Color3.new(1, 1, 1)
+					hl.Enabled = true
+				else
+					hl.Enabled = false
+				end
+
+				d.RoleTag.Enabled = showRole
+				if showRole then
+					d.RoleLabel.Text = string.format("[%s] %s (%dm)", roleName, player.Name, math.floor(dist))
+					d.RoleLabel.TextColor3 = roleCol
+				end
+
+				d.BoxStroke.Color = ESP.Color
+				d.Box.Enabled = (ESP.Box or ESP.Health) and show
+				d.BoxStroke.Enabled = ESP.Box
+				d.HpBg.Visible = ESP.Health
+				d.HpFill.Size = UDim2.fromScale(1, pct)
+				d.HpFill.BackgroundColor3 = Color3.fromRGB(255, 0, 0):Lerp(Color3.fromRGB(0, 255, 0), pct)
+
+				d.Tag.Enabled = (ESP.Names or ESP.Health) and show
+				if d.Tag.Enabled then
+					local l1 = ESP.Names and string.format("%s [%dm]", player.Name, math.floor(dist)) or ""
+					local l2 = ESP.Health and string.format("%d HP", math.floor(hp)) or ""
+					d.TagText.Text = (l1 ~= "" and l2 ~= "") and (l1 .. "\n" .. l2) or (l1 .. l2)
+					d.TagText.TextColor3 = ESP.Color
+				end
+
+				if ESP.Tracers and hasDrawing then
+					if not d.Tracer then
+						d.Tracer = Drawing.new("Line")
+						d.Tracer.Thickness = 1.5
+						d.Tracer.Transparency = 1
+					end
+					local pos, onScreen = Camera:WorldToViewportPoint(d.Root.Position)
+					d.Tracer.Visible = show and onScreen
+					if d.Tracer.Visible then
+						d.Tracer.From = Vector2.new(viewport.X / 2, viewport.Y)
+						d.Tracer.To = Vector2.new(pos.X, pos.Y)
+						d.Tracer.Color = ESP.Color
+					end
+				elseif d.Tracer then
+					d.Tracer.Visible = false
+				end
+
+				if ESP.Skeleton then updateSkeleton(d, show) else hideSkeleton(d) end
+			end
+		end
+	end
+end
+
+track(Players.PlayerRemoving:Connect(removeEsp))
+local espFrame = 0
+track(RunService.RenderStepped:Connect(function()
+	espFrame += 1
+	if espFrame % 2 == 0 then updateEsp() end
+end))
+
+-- Safe Zone: 3 tara2i9 bach ma-t-t-detectach (glide = harakat 9alila, machi teleport dfa3a)
+local SAFE = { Speed = 30, Duration = 20, InstantMode = false, Active = false, Origin = nil, Run = 0, Toggles = { "SafeZoneHide" } }
+local glideToken = 0
+
+local function glideTo(cf, speed, onDone)
+	glideToken += 1
+	local my = glideToken
+	local conn
+	conn = RunService.Heartbeat:Connect(function(dt)
+		local r = getRoot()
+		if glideToken ~= my or not r then
+			if conn then conn:Disconnect() end
+			return
+		end
+		States.NoclipForce = true
+		setNoclip(true)
+		local to = cf.Position - r.Position
+		local step = math.max(speed, 5) * dt
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
+		if to.Magnitude <= step + 0.5 then
+			r.CFrame = cf
+			conn:Disconnect()
+			States.NoclipForce = false
+			if not States.Noclip then setNoclip(false) end
+			if onDone then onDone() end
+			return
+		end
+		r.CFrame = CFrame.new(r.Position + to.Unit * step) * (r.CFrame - r.CFrame.Position)
+	end)
+	track(conn)
+end
+
+-- Safe zone DAKHEL l-map (bach ma-t-detectach 7it khrejti mn l-map): noqta 3chwa2iya 9rib mn wahed mn 4 jdran
+local function pickSafeSpotInMap(root)
+	local container = workspace:FindFirstChild("Maps") or workspace:FindFirstChild("Map")
+	local mapObj, minV, maxV
+	if container then
+		local best, bestVol
+		for _, ch in ipairs(container:GetChildren()) do
+			if ch:IsA("Model") or ch:IsA("Folder") then
+				local lo, hi
+				local n = 0
+				for _, d in ipairs(ch:GetDescendants()) do
+					if d:IsA("BasePart") and d.Size.Magnitude < 2000 then
+						n += 1
+						if n > 4000 then break end
+						local p, h = d.Position, d.Size / 2
+						lo = lo and Vector3.new(math.min(lo.X, p.X - h.X), math.min(lo.Y, p.Y - h.Y), math.min(lo.Z, p.Z - h.Z)) or (p - h)
+						hi = hi and Vector3.new(math.max(hi.X, p.X + h.X), math.max(hi.Y, p.Y + h.Y), math.max(hi.Z, p.Z + h.Z)) or (p + h)
+					end
+				end
+				if lo and hi then
+					local rp = root.Position
+					local inside = rp.X >= lo.X and rp.X <= hi.X and rp.Z >= lo.Z and rp.Z <= hi.Z
+					local vol = (hi - lo).X * (hi - lo).Z
+					if inside and (not best or not bestVol or vol < bestVol) then best, bestVol, minV, maxV = ch, vol, lo, hi end
+				end
+			end
+		end
+		mapObj = best
+	end
+	if not (mapObj and minV and maxV) then return nil end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { LocalPlayer.Character, decorativeSafeFolder, fakeGlassPartsFolder }
+	local margin = 14
+	if (maxV.X - minV.X) < margin * 3 or (maxV.Z - minV.Z) < margin * 3 then margin = 4 end
+	for _ = 1, 14 do
+		local wall = math.random(1, 4)
+		local x, z
+		if wall == 1 then x, z = minV.X + margin, math.random() * (maxV.Z - minV.Z - 2 * margin) + minV.Z + margin
+		elseif wall == 2 then x, z = maxV.X - margin, math.random() * (maxV.Z - minV.Z - 2 * margin) + minV.Z + margin
+		elseif wall == 3 then z, x = minV.Z + margin, math.random() * (maxV.X - minV.X - 2 * margin) + minV.X + margin
+		else z, x = maxV.Z - margin, math.random() * (maxV.X - minV.X - 2 * margin) + minV.X + margin end
+		local hit = workspace:Raycast(Vector3.new(x, maxV.Y + 30, z), Vector3.new(0, -(maxV.Y - minV.Y) - 80, 0), params)
+		if hit and hit.Instance:IsDescendantOf(mapObj) then
+			return Vector3.new(x, hit.Position.Y, z), wall
+		end
+	end
+	return nil
+end
+
+local function stopSafeZone(lbl)
+	if not SAFE.Active then return end
+	SAFE.Active = false
+	SAFE.Run += 1
+	pcall(clearDecorativeSafeZones)
+	local origin = SAFE.Origin
+	SAFE.Origin = nil
+	local function offToggles()
+		for _, id in ipairs(SAFE.Toggles) do
+			local t = Library.Toggles[id]
+			if t and t.Value then pcall(function() t:SetValue(false) end) end
+		end
+	end
+	if origin and getRoot() then
+		if SAFE.InstantMode then
+			local r = getRoot()
+			pcall(function() LocalPlayer.Character:PivotTo(origin) end)
+			pcall(function() r.AssemblyLinearVelocity = Vector3.zero; r.CFrame = origin end)
+			Fluent:Notify({ Title = lbl or "Safe Zone", Content = "Back to your place. Safe Zone OFF.", Duration = 3 })
+		else
+			Fluent:Notify({ Title = lbl or "Safe Zone", Content = "Going back to your place...", Duration = 3 })
+			glideTo(origin, SAFE.Speed, function()
+				Fluent:Notify({ Title = lbl or "Safe Zone", Content = "Safe Zone OFF.", Duration = 3 })
+			end)
+		end
+	end
+	offToggles()
+end
+
+local function startSafeZone(lbl, fixedCF, withRoom)
+	if SAFE.Active then return end
+	local root, hum = getRoot(), getHum()
+	if not root then
+		Fluent:Notify({ Title = lbl or "Safe Zone", Content = "Character or HumanoidRootPart not found.", Duration = 4 })
+		for _, id in ipairs(SAFE.Toggles) do
+			local t = Library.Toggles[id]
+			if t and t.Value then pcall(function() t:SetValue(false) end) end
+		end
+		return
+	end
+	stopRlglGuard()
+	if hum then
+		hum.Sit = false
+		pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+	end
+	SAFE.Active = true
+	SAFE.Run += 1
+	local my = SAFE.Run
+	SAFE.Origin = root.CFrame
+	SAFE.InstantMode = fixedCF ~= nil
+	math.randomseed(math.floor(os.clock() * 1000) + os.time())
+	local standCF
+	local spot, wallN
+	if fixedCF and withRoom then
+		-- ghorfa mghloqa (ard + 4 jdran + sa9f) 3la nafs l-frame
+		standCF = buildClosedRoom(fixedCF.Position - Vector3.new(0, 3, 0), true)
+	elseif fixedCF then
+		standCF = fixedCF + Vector3.new(0, 3, 0)
+	else
+		spot, wallN = pickSafeSpotInMap(root)
+	end
+	if fixedCF then
+		-- frame sabit (Lights Out)
+	elseif spot then
+		-- ghorfa mghloqa (4 jdran) dakhel l-map, 3la wahed mn l-jdran
+		standCF = buildClosedRoom(spot)
+	else
+		-- ma-l9ina l-map: n9ra3 l-blasa 9riba mn-ek (7ta nb9aw dakhel l-map)
+		local rp = root.Position
+		local a = math.random() * math.pi * 2
+		standCF = CFrame.new(rp.X + math.cos(a) * 25, rp.Y + 1, rp.Z + math.sin(a) * 25)
+		Fluent:Notify({ Title = lbl or "Safe Zone", Content = "Map bounds not found: using a spot near you.", Duration = 3 })
+	end
+	local function arrived()
+		if SAFE.Run ~= my then return end
+		lastSafeCFrame = standCF
+		Fluent:Notify({ Title = lbl or "Safe Zone", Content = "In the safe zone (permanent).", Duration = 4 })
+	end
+	if fixedCF then
+		-- Lights Out: teleport dfa3a (instant)
+		local ch = LocalPlayer.Character
+		pcall(function() if ch then ch:PivotTo(standCF) end end)
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = standCF
+		end)
+		arrived()
+	else
+		Fluent:Notify({ Title = lbl or "Safe Zone", Content = "Gliding slowly to a safe spot inside the map (" .. SAFE.Speed .. " studs/s)...", Duration = 3 })
+		glideTo(standCF, SAFE.Speed, arrived)
+	end
+end
+
+local function teleportToRandomDecorativeZone(lbl) startSafeZone(lbl, HIDE_SAFE_ZONE_CF, true) end
+
+--------------------------------------------------------------------
+-- UI (Obsidian)
+--------------------------------------------------------------------
+local failed = {}
+local function safe(name, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		failed[#failed + 1] = name
+		warn("[SquidGame X] UI section '" .. name .. "' failed: " .. tostring(err))
+	end
+end
+
+do -- scope: ykhli l limit dyal 200 locals
+local Options, Toggles = Library.Options, Library.Toggles
+local function trim(t) return (tostring(t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local IS_TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local VIEW = (Camera and Camera.ViewportSize) or Vector2.new(1280, 720)
+
+local Window = Library:CreateWindow({
+	Title = DEV.Project,
+	Footer = "by " .. DEV.Name .. "  |  v" .. DEV.Version,
+	ToggleKeybind = Enum.KeyCode.G,
+	Center = true,
+	AutoShow = true,
+	Resizable = true,
+	ShowCustomCursor = false,
+	MobileButtonsSide = "Right",
+	Size = IS_TOUCH and UDim2.fromOffset(math.floor(math.clamp(VIEW.X * 0.8, 360, 560)), math.floor(math.clamp(VIEW.Y * 0.75, 240, 400)))
+		or UDim2.fromOffset(620, 460),
+})
+
+
+------------------------------ LOGIN -------------------------------
+local LoginTab = Window:AddTab("Login", "lock")
+local lg = LoginTab:AddLeftGroupbox("Authentication", "key")
+local loginStatus = lg:AddLabel("Status: Locked 🔒")
+lg:AddLabel("Enter the password to unlock " .. DEV.Project .. ".", true)
+
+local loginBusy = false
+local function tryLogin(v)
+	if Unlocked or loginBusy then return end
+	local typed = trim(v)
+	if typed == "" then return end
+	loginBusy = true
+	pcall(function() Options.LoginPass:SetValue("") end)
+	pcall(function() Options.LoginPass.Textbox.Text = "" end)
+	if checkSecret(typed, SEC.PassHash, "password") then
+		Unlocked = true
+		pcall(function() loginStatus:SetText("Status: Unlocked ✔") end)
+		Fluent:Notify({ Title = "Security", Content = "Access granted.", Duration = 3 })
+	end
+	loginBusy = false
+end
+local loginText = ""
+lg:AddInput("LoginPass", {
+	Default = "", Text = "Password", Placeholder = "Enter password...", Finished = false,
+	Callback = function(v) loginText = tostring(v or "") end, -- kay-t7ffed m3a kol 7arf
+})
+local function readLoginText()
+	local v = loginText
+	if trim(v) == "" then pcall(function() v = Options.LoginPass.Textbox.Text end) end
+	if trim(v or "") == "" then pcall(function() v = Options.LoginPass.Value end) end
+	return trim(v or "")
+end
+local function doUnlock()
+	if Unlocked then return end
+	local v = readLoginText()
+	if v == "" then
+		Fluent:Notify({ Title = "Security", Content = "Type the password first, then press Unlock / Enter.", Duration = 3 })
+		return
+	end
+	loginText = ""
+	tryLogin(v)
+end
+lg:AddButton({ Text = "Unlock", Func = function()
+	local ok, e = pcall(doUnlock)
+	if not ok then warn("[SquidGame X] unlock: " .. tostring(e)) end
+end })
+-- Enter (keyboard PC / clavier phone)
+local loginEnter = UserInputService.InputBegan:Connect(function(input)
+	if Unlocked then return end
+	if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter then
+		pcall(doUnlock)
+	end
+end)
+pcall(function()
+	Options.LoginPass.Textbox.FocusLost:Connect(function(enter)
+		if enter and not Unlocked then pcall(doUnlock) end
+	end)
+end)
+
+local dg = LoginTab:AddRightGroupbox("Discord", "message-circle")
+dg:AddLabel("Need the password? Get it on our Discord:", true)
+dg:AddLabel(DEV.Discord, true)
+dg:AddButton({
+	Text = "Copy Discord link",
+	Func = function()
+		local ok = pcall(function() setclipboard(DEV.Discord) end)
+		Fluent:Notify({ Title = "Discord", Content = ok and "Link copied. Paste it in your browser." or ("Could not copy. Link: " .. DEV.Discord), Duration = 4 })
+	end,
+})
+
+while not Unlocked do task.wait(0.1) end
+pcall(function() loginEnter:Disconnect() end)
+
+local Tabs = {
+	Games = Window:AddTab("Games", "gamepad-2"),
+	Player = Window:AddTab("Player", "user"),
+	Misc = Window:AddTab("Misc", "layout-grid"),
+	Visual = Window:AddTab("Visual", "eye"),
+	Settings = Window:AddTab("Settings", "settings"),
+}
+
+-- remove the Login tab once unlocked
+pcall(function() if LoginTab.Hide then LoginTab:Hide() end end)
+pcall(function()
+	for _, v in pairs(LoginTab) do
+		if typeof(v) == "Instance" and v:IsA("GuiObject") then v.Visible = false end
+	end
+end)
+pcall(function() if LoginTab.TabButton then LoginTab.TabButton:Destroy() end end)
+pcall(function() if LoginTab.Button then LoginTab.Button:Destroy() end end)
+pcall(function() if Tabs.Games.Show then Tabs.Games:Show() end end)
+
+local function Tg(box, id, text, tip, cb)
+	return box:AddToggle(id, { Text = text, Tooltip = tip, Default = false, Callback = cb })
+end
+local function Sl(box, id, text, mn, mx, def, rnd, cb)
+	return box:AddSlider(id, { Text = text, Default = def, Min = mn, Max = mx, Rounding = rnd or 0, Callback = cb })
+end
+local function Bt(box, text, fn)
+	return box:AddButton({ Text = text, Func = function()
+		local ok, e = pcall(fn)
+		if not ok then warn("[SquidGame X] " .. tostring(e)) end
+	end })
+end
+local function Cp(box, id, text, def, cb)
+	return box:AddLabel(text):AddColorPicker(id, { Default = def, Title = text, Callback = cb })
+end
+
+------------------------------ AUTO PLAY RLGL -------------------------------
+local AutoRLGL = { On = false, Light = "GREEN", hooked = {}, stopped = false, lastT = 0, lastName = "" }
+
+local function rlglFolder()
+	local m = workspace:FindFirstChild("Map")
+	return m and m:FindFirstChild("RedLightGreenLight")
+end
+
+local function rlglClassify(name)
+	local n = string.lower(name)
+	if string.find(n, "red", 1, true) then return "RED" end
+	if string.find(n, "green", 1, true) or string.find(n, "song", 1, true) then return "GREEN" end
+	return nil
+end
+
+local function rlglOnSound(snd)
+	local st = rlglClassify(snd.Name)
+	if not st then return end
+	local now = os.clock()
+	if snd.Name == AutoRLGL.lastName and now - AutoRLGL.lastT < 0.3 then return end
+	AutoRLGL.lastName, AutoRLGL.lastT = snd.Name, now
+	AutoRLGL.Light = st
+end
+
+local function rlglHook(snd)
+	if AutoRLGL.hooked[snd] or not snd:IsA("Sound") then return end
+	AutoRLGL.hooked[snd] = true
+	track(snd:GetPropertyChangedSignal("Playing"):Connect(function() if snd.Playing then rlglOnSound(snd) end end))
+	track(snd.Played:Connect(function() rlglOnSound(snd) end))
+end
+
+local function rlglScan()
+	local f = rlglFolder()
+	local s = f and f:FindFirstChild("Sounds")
+	if not s then return false end
+	for _, d in ipairs(s:GetChildren()) do rlglHook(d) end
+	if not AutoRLGL.sndConn then
+		AutoRLGL.sndConn = track(s.ChildAdded:Connect(rlglHook))
+	end
+	return true
+end
+
+local function rlglSetControls(enable)
+	pcall(function()
+		local pm = require(LocalPlayer.PlayerScripts:WaitForChild("PlayerModule", 2))
+		local c = pm:GetControls()
+		if enable then c:Enable() else c:Disable() end
+	end)
+end
+
+local function rlglTarget()
+	local f = rlglFolder()
+	local sz = f and f:FindFirstChild("SafeZone")
+	if sz then
+		if sz:IsA("BasePart") then return sz.Position end
+		if sz:IsA("Model") then return sz:GetPivot().Position end
+	end
+	return END_CF.Position
+end
+
+local function setAutoPlayRlgl(v)
+	AutoRLGL.On = v
+	if v then
+		rlglScan()
+		task.spawn(function()
+			while AutoRLGL.On and not AutoRLGL.sndConn do
+				if rlglScan() then break end
+				task.wait(1)
+			end
+		end)
+	else
+		if AutoRLGL.stopped then rlglSetControls(true); AutoRLGL.stopped = false end
+		local h = getHum()
+		if h then pcall(function() h.WalkSpeed = AutoRLGL.Speed; h:Move(Vector3.zero) end) end
+	end
+end
+
+AutoRLGL.Speed = 25
+
+local function rlglPoll()
+	local f = rlglFolder()
+	local sn = f and f:FindFirstChild("Sounds")
+	if not sn then return end
+	local red, green = false, false
+	for _, d in ipairs(sn:GetChildren()) do
+		if d:IsA("Sound") and d.Playing then
+			local st = rlglClassify(d.Name)
+			if st == "RED" then red = true elseif st == "GREEN" then green = true end
+		end
+	end
+	if red then AutoRLGL.Light = "RED" elseif green then AutoRLGL.Light = "GREEN" end
+end
+
+track(RunService.Heartbeat:Connect(function()
+	if not AutoRLGL.On then return end
+	local hum, root = getHum(), getRoot()
+	if not hum or not root or hum.Health <= 0 then return end
+	if not rlglFolder() then return end
+	rlglPoll()
+	local target = rlglTarget()
+	local flat = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
+	if flat.Magnitude < 6 then
+		hum:Move(Vector3.zero)
+		local t = Library.Toggles and Library.Toggles.AutoPlayRLGL
+		if t and t.Value then
+			t:SetValue(false)
+		else
+			setAutoPlayRlgl(false)
+		end
+		return
+	end
+	if AutoRLGL.Light == "RED" then
+		if not AutoRLGL.stopped then AutoRLGL.stopped = true; rlglSetControls(false) end
+		hum.WalkSpeed = 0
+		hum:Move(Vector3.zero)
+		hum:MoveTo(root.Position)
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+	else
+		if AutoRLGL.stopped then AutoRLGL.stopped = false; rlglSetControls(true) end
+		hum.WalkSpeed = AutoRLGL.Speed
+		hum:Move(flat.Unit, false)
+		hum:MoveTo(target)
+	end
+end))
+
+------------------------------ SQUID GAME BARRIER -------------------------------
+local BARRIER_CFS = {
+	{ CFrame.new(-5716.05225, 6.37430334, 2560.93823, 1, 0, 0, 0, 1, 0, 0, 0, 1), Vector3.new(30, 1, 30) },
+	{ CFrame.new(-5701.48779, 6.20230627, 2561.02246, 0, -1, 0, 1, 0, -0, 0, 0, 1), Vector3.new(12, 1, 30) },
+	{ CFrame.new(-5768.5, 6.20230627, 2561.02246, 0, -1, 0, 1, 0, -0, 0, 0, 1), Vector3.new(12, 1, 30) },
+	{ CFrame.new(-5752.26807, 6.37430334, 2560.93823, 1, 0, 0, 0, 1, 0, 0, 0, 1), Vector3.new(30, 1, 30) },
+}
+local barrierParts = {}
+local BARRIER = { X = 1, Y = 1, Z = 1, Transparency = 0.4 }
+local function setSquidBarrier(on)
+	for _, p in ipairs(barrierParts) do pcall(function() p:Destroy() end) end
+	table.clear(barrierParts)
+	if not on then return end
+	for i, d in ipairs(BARRIER_CFS) do
+		local part = Instance.new("Part")
+		part.Name = "SquidBarrier" .. i
+		part.Anchored = true
+		part.CanCollide = true
+		part.Material = Enum.Material.SmoothPlastic
+		part.Color = Color3.fromRGB(255, 80, 140)
+		part.Transparency = BARRIER.Transparency
+		part.Size = Vector3.new(d[2].X * BARRIER.X, d[2].Y * BARRIER.Y, d[2].Z * BARRIER.Z)
+		part.CFrame = d[1]
+		part.Parent = workspace
+		barrierParts[#barrierParts + 1] = part
+	end
+end
+track({ Disconnect = function() setSquidBarrier(false) end })
+
+------------------------------ JUMP ROPE ANTI-HIT -------------------------------
+local AntiHit = { On = false, done = setmetatable({}, { __mode = "k" }), clones = {} }
+local function ropeHitPart()
+	local m = workspace:FindFirstChild("Map")
+	local jr = m and m:FindFirstChild("JumpRope")
+	local rope = jr and jr:FindFirstChild("Rope")
+	return rope and rope:FindFirstChild("Hit"), rope
+end
+local function setAntiHit(v)
+	AntiHit.On = v
+	if not v then
+		-- restore a destroyed Hit part if the round is still running
+		local hit, rope = ropeHitPart()
+		if rope and not hit and AntiHit.clones[rope] then
+			pcall(function() AntiHit.clones[rope].Parent = rope end)
+		end
+		AntiHit.clones = {}
+		AntiHit.done = setmetatable({}, { __mode = "k" })
+	end
+end
+-- only touches workspace.Map.JumpRope.Rope.Hit, so every other game / your character stay normal
+track(RunService.Heartbeat:Connect(function()
+	if not AntiHit.On then return end
+	local hit, rope = ropeHitPart()
+	if not hit or AntiHit.done[hit] then return end
+	AntiHit.done[hit] = true
+	pcall(function() AntiHit.clones[rope] = hit:Clone() end)
+	pcall(function() hit.Size = Vector3.new(0.05, 0.05, 0.05) end)
+	pcall(function() hit:Destroy() end)
+end))
+
+------------------------------ GAMES -------------------------------
+safe("Red Light, Green Light", function()
+	local g = Tabs.Games:AddLeftGroupbox("Red Light, Green Light")
+	Tg(g, "AutoPlayRLGL", "Auto Play RLGL", "Walks to the finish on Green, stops on Red (detected from game sounds).", function(v)
+		setAutoPlayRlgl(v)
+		Fluent:Notify({ Title = "Auto Play RLGL", Content = v and "ON" or "OFF", Duration = 3 })
+	end)
+	Tg(g, "GodModeRLGL", "God Mode RLGL", "Blocks outgoing RLGL remotes only.", function(v)
+		local ok = setGodModeRlgl(v)
+		if v and not ok then
+			local t = Library.Toggles and Library.Toggles.GodModeRLGL
+			if t and t.Value then pcall(function() t:SetValue(false) end) end
+		end
+	end)
+end)
+safe("Lights Out", function()
+	local g = Tabs.Games:AddLeftGroupbox("Lights Out")
+	Bt(g, "Teleport to Safe Zone (permanent)", function()
+		local root = getRoot()
+		if not root then return end
+		stopRlglGuard()
+		local cf = SAFE_ZONE_CF + Vector3.new(0, 3, 0)
+		pcall(function() LocalPlayer.Character:PivotTo(cf) end)
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = cf
+		end)
+		lastSafeCFrame = cf
+		Fluent:Notify({ Title = "Lights Out", Content = "In the safe zone. You stay here.", Duration = 3 })
+	end)
+end)
+safe("Glass Bridge", function()
+	local g = Tabs.Games:AddLeftGroupbox("Glass Bridge")
+	Tg(g, "SafeGlassEsp", "Safe Glass ESP", "Highlights intact glass panes.", function(v) ESP.SafeGlassEsp = v end)
+	Bt(g, "Place a Part in Fake Glass (on/off)", function() setPlaceAPartInFakeGlass(not fakeGlassPlacedActive) end)
+	Cp(g, "SafeGlassColor", "Safe glass color", ESP.SafeGlassColor, function(c) ESP.SafeGlassColor = c end)
+end)
+safe("Jump Rope", function()
+	local g = Tabs.Games:AddLeftGroupbox("Jump Rope")
+	Bt(g, "Teleport to End", function() teleportToCFrame(JUMP_ROPE_END_CF, "Jump Rope - End") end)
+	Tg(g, "JumpRopeAntiHit", "Anti-Hit", "The rope can no longer hit you (no freeze). Only affects Jump Rope.", function(v)
+		setAntiHit(v)
+		Fluent:Notify({ Title = "Jump Rope", Content = v and "Anti-Hit ON." or "Anti-Hit OFF.", Duration = 3 })
+	end)
+end)
+safe("Sky Squid Game", function()
+	local g = Tabs.Games:AddLeftGroupbox("Sky Squid Game")
+	local AP = { On = false, Dist = 2, Speed = 90, Target = nil, Black = {}, conn = nil, prev = nil, fallY = nil, lastHit = 0 }
+
+	local function apValid(plr)
+		if not plr or plr == LocalPlayer then return nil end
+		local ch = plr.Character
+		local r = ch and ch:FindFirstChild("HumanoidRootPart")
+		local h = ch and ch:FindFirstChildOfClass("Humanoid")
+		if not (r and h) or h.Health <= 0 then return nil end
+		if AP.fallY and r.Position.Y < AP.fallY then return nil end -- tuh waqa3 (fell)
+		if AP.Black[plr] and AP.Black[plr] > os.clock() then return nil end
+		return r, h
+	end
+
+	-- l9a l-push tool (smiya fiha push), wla ay tool
+	local function pushTool()
+		local ch, bp = LocalPlayer.Character, LocalPlayer:FindFirstChildOfClass("Backpack")
+		local any
+		for _, holder in ipairs({ ch, bp }) do
+			if holder then
+				for _, t in ipairs(holder:GetChildren()) do
+					if t:IsA("Tool") then
+						local n = string.lower(t.Name)
+						if string.find(n, "push", 1, true) or string.find(n, "shove", 1, true) then return t end
+						any = any or t
+					end
+				end
+			end
+		end
+		return any
+	end
+
+	local function stopAutoPush()
+		if not AP.On then return end
+		AP.On = false
+		if AP.conn then AP.conn:Disconnect(); AP.conn = nil end
+		AP.Target = nil
+		local pr = AP.prev or {}
+		States.AntiPush = pr.push or false
+		States.FallSnap = pr.snap or false
+		if not pr.fall then setAntiFall(false) end
+	end
+
+	local function startAutoPush()
+		local root = getRoot()
+		if not root then
+			Fluent:Notify({ Title = "Auto Push", Content = "Character not found.", Duration = 3 })
+			pcall(function() Toggles.SkyAutoPush:SetValue(false) end)
+			return
+		end
+		AP.On = true
+		AP.Black = {}
+		AP.prev = { push = States.AntiPush, snap = States.FallSnap, fall = States.AntiFall }
+		AP.fallY = root.Position.Y - 25
+		lastSafeCFrame = root.CFrame
+		-- Anti Push + Anti Fall + Instant Fall Snap kaymchiw m3a had l-feature
+		States.AntiPush = true
+		States.FallSnap = true
+		setAntiFall(true)
+		AP.conn = RunService.Heartbeat:Connect(function()
+			if not AP.On then return end
+			local myRoot, myHum = getRoot(), getHum()
+			if not (myRoot and myHum) or myHum.Health <= 0 then return end
+			-- ila l-target t-hbet wla mat: nkhtar nearest jdid
+			local tRoot
+			if AP.Target then
+				tRoot = apValid(AP.Target)
+				if not tRoot then
+					AP.Black[AP.Target] = os.clock() + 8
+					AP.Target = nil
+				end
+			end
+			if not tRoot then
+				local best, bd = nil, 1e9
+				for _, plr in ipairs(Players:GetPlayers()) do
+					local r = apValid(plr)
+					if r then
+						local d = (myRoot.Position - r.Position).Magnitude
+						if d < bd then best, bd, tRoot = plr, d, r end
+					end
+				end
+				AP.Target = best
+				if not best then return end
+			end
+			-- ma-n-hbtouch-sh: ila hbat l-user ta7t l-hadd, kayrje3
+			if myRoot.Position.Y < AP.fallY + 10 and lastSafeCFrame then
+				pcall(function() myRoot.AssemblyLinearVelocity = Vector3.zero; myRoot.CFrame = lastSafeCFrame + Vector3.new(0, 1, 0) end)
+				return
+			end
+			-- attach wra l-target w dfa3 b sor3a
+			local dir = tRoot.Position - myRoot.Position
+			local flat = Vector3.new(dir.X, 0, dir.Z)
+			local look = flat.Magnitude > 0.05 and flat.Unit or myRoot.CFrame.LookVector
+			local behind = tRoot.Position - look * AP.Dist
+			pcall(function()
+				myHum.Sit = false
+				myRoot.CFrame = CFrame.lookAt(Vector3.new(behind.X, tRoot.Position.Y, behind.Z), Vector3.new(tRoot.Position.X, tRoot.Position.Y, tRoot.Position.Z))
+				myRoot.AssemblyLinearVelocity = look * AP.Speed
+			end)
+			-- 7ot l-push tool f yddek w st3mlo
+			if os.clock() - AP.lastHit >= 0.1 then
+				AP.lastHit = os.clock()
+				local tool = pushTool()
+				if tool then
+					if tool.Parent ~= LocalPlayer.Character then pcall(function() myHum:EquipTool(tool) end) end
+					pcall(function() tool:Activate() end)
+				end
+				if type(mouse1click) == "function" then pcall(mouse1click) end
+			end
+		end)
+	end
+
+	Tg(g, "SkyAutoPush", "Auto Push Player", "Attaches to the nearest player, equips the push tool and pushes fast. When they fall it goes to the next one. Includes Anti Push + Anti Fall + Instant Fall Snap so you never fall.", function(v)
+		if v then startAutoPush() else stopAutoPush() end
+		Fluent:Notify({ Title = "Sky Squid", Content = v and "Auto Push ON." or "Auto Push OFF.", Duration = 3 })
+	end)
+	track({ Disconnect = function() AP.On = false; if AP.conn then AP.conn:Disconnect() end end })
+end)
+safe("Squid Game", function()
+	local g = Tabs.Games:AddLeftGroupbox("Squid Game")
+	Tg(g, "SquidBarrier", "Barrier", "Builds local barrier walls at the set positions.", function(v)
+		setSquidBarrier(v)
+		Fluent:Notify({ Title = "Squid Game", Content = v and "Barrier ON." or "Barrier OFF.", Duration = 3 })
+	end)
+	-- ta7akkom f t-taille (kay-t-3awd l-bni ila l-barrier mche3el)
+	local function refresh()
+		if Toggles.SquidBarrier and Toggles.SquidBarrier.Value then setSquidBarrier(true) end
+	end
+	Sl(g, "BarrierX", "Barrier size X (length)", 0.2, 4, 1, 2, function(v) BARRIER.X = v; refresh() end)
+	Sl(g, "BarrierY", "Barrier size Y (height/thickness)", 0.2, 10, 1, 2, function(v) BARRIER.Y = v; refresh() end)
+	Sl(g, "BarrierZ", "Barrier size Z (width)", 0.2, 4, 1, 2, function(v) BARRIER.Z = v; refresh() end)
+	Sl(g, "BarrierTransparency", "Barrier transparency", 0, 1, 0.4, 2, function(v)
+		BARRIER.Transparency = v
+		for _, p in ipairs(barrierParts) do pcall(function() p.Transparency = v end) end
+	end)
+end)
+
+
+safe("Hide N' Seek", function()
+	local g = Tabs.Games:AddRightGroupbox("Hide N' Seek")
+	Tg(g, "SafeZoneHide", "Safe Zone (stay)", "ON: instant teleport to a closed safe room and stay. OFF: go back to your place.", function(v)
+		if v then startSafeZone("Hide N' Seek - Safe Zone", HIDE_SAFE_ZONE_CF, true) else stopSafeZone("Hide N' Seek - Safe Zone") end
+	end)
+	Tg(g, "AutoKillBlue", "Auto Kill Blue Team", "Attaches behind the nearest Hider, equips your knife and hits automatically.", function(v) setAutoKillBlue(v) end)
+	Sl(g, "AutoKillDist", "Attach distance", 1, 6, 2.5, 1, function(v) AK.Dist = v end)
+	Tg(g, "EspRole", "Hider / Seeker ESP", "Highlights + role tags.", function(v) ESP.RoleEsp = v end)
+	Cp(g, "HiderColor", "Hider color", ESP.HiderColor, function(c) ESP.HiderColor = c end)
+	Cp(g, "SeekerColor", "Seeker color", ESP.SeekerColor, function(c) ESP.SeekerColor = c end)
+	Tg(g, "Hitbox", "Hitbox Expander", "Enlarges HumanoidRootPart (client).", function(v)
+		HB.Enabled = v
+		if not v then restoreAllHitboxes() end
+	end)
+	g:AddDropdown("HitboxTarget", {
+		Text = "Hitbox target", Values = { "Hiders", "Seekers", "Everyone" }, Default = "Hiders",
+		Callback = function(v) HB.Target = v; restoreAllHitboxes() end,
+	})
+	Sl(g, "HitboxSize", "Hitbox size", 2, 25, 8, 0, function(v) HB.Size = v end)
+	Sl(g, "HitboxTransparency", "Hitbox transparency", 0, 1, 0.65, 2, function(v) HB.Transparency = v end)
+	Cp(g, "HitboxColor", "Hitbox color", HB.Color, function(c) HB.Color = c end)
+
+	-- Auto Safe Zone: ila d-dam nqes, teleport automatic l ghorfa
+	local auto = { On = false, Pct = 30, Fired = false, Cool = 0 }
+	Tg(g, "AutoSafeLowHp", "Auto Safe Zone on low health", "Teleports you to the closed safe room when your health gets low.", function(v)
+		auto.On = v
+		auto.Fired = false
+	end)
+	Sl(g, "AutoSafeHpPct", "Low health at (%)", 5, 90, 30, 0, function(v) auto.Pct = v end)
+	track(RunService.Heartbeat:Connect(function()
+		if not auto.On then return end
+		local h = getHum()
+		if not h or h.Health <= 0 then auto.Fired = false; return end
+		local pct = h.Health / math.max(h.MaxHealth, 1) * 100
+		if pct > auto.Pct + 10 then auto.Fired = false; return end
+		if pct <= auto.Pct and not auto.Fired and os.clock() - auto.Cool > 3 then
+			auto.Fired = true
+			auto.Cool = os.clock()
+			teleportToRandomDecorativeZone("Auto Safe Zone (low health)")
+		end
+	end))
+end)
+
+
+safe("Rebel", function()
+	local g = Tabs.Games:AddRightGroupbox("Rebel")
+	Bt(g, "Teleport Frontman Door", function() teleportToCFrame(FRONTMAN_DOOR_CF, "Rebel - Frontman Door") end)
+end)
+
+------------------------------ PLAYER ------------------------------
+safe("Movement", function()
+	local m = Tabs.Player:AddLeftGroupbox("Movement")
+	Tg(m, "Speed", "Speed", "Keep under ~35 to avoid speed checks.", function(v)
+		States.Speed = v
+		local hum = getHum()
+		if hum and not v then hum.WalkSpeed = 16 end
+	end)
+	m:AddInput("WalkSpeedValue", { Text = "WalkSpeed (type a number)", Default = "16", Numeric = true, Finished = true, Placeholder = "16",
+		Callback = function(v) local n = tonumber(v); if n then States.WalkSpeed = math.clamp(n, 1, 1000) end end })
+	local flyTg = Tg(m, "Fly", "Fly", "PC: Space/LeftCtrl. Phone: jump or the Up/Down toggles.", function(v)
+		States.Fly = v
+		if v then startFly() else stopFly() end
+	end)
+	pcall(function() flyTg:AddKeyPicker("FlyKey", { Default = "None", Mode = "Toggle", Text = "Fly key", SyncToggleState = true }) end)
+	m:AddInput("FlySpeedValue", { Text = "Fly speed (type a number)", Default = "50", Numeric = true, Finished = true, Placeholder = "50",
+		Callback = function(v) local n = tonumber(v); if n then States.FlySpeed = math.clamp(n, 1, 1000) end end })
+	Tg(m, "FlyUpHold", "Fly: go UP (phone)", "Keep ON to rise.", function(v) States.FlyUp = v end)
+	Tg(m, "FlyDownHold", "Fly: go DOWN (phone)", "Keep ON to descend.", function(v) States.FlyDown = v end)
+	local ncTg = Tg(m, "Noclip", "Noclip", "CanCollide = false on your character.", function(v)
+		States.Noclip = v
+		if not v then setNoclip(false) end
+	end)
+	pcall(function() ncTg:AddKeyPicker("NoclipKey", { Default = "None", Mode = "Toggle", Text = "Noclip key", SyncToggleState = true }) end)
+	Tg(m, "InfJump", "Infinite Jump", "Jump on every JumpRequest.", function(v) States.InfJump = v end)
+end)
+
+safe("Character", function()
+	local c = Tabs.Player:AddRightGroupbox("Character")
+	Tg(c, "Platform", "Platform under feet  [X]", "Hotkey X on PC.", function(v) setPlatform(v) end)
+	Tg(c, "FakeHeadless", "Fake Headless", "Hides your head locally.", function(v) applyFakeHeadless(v) end)
+end)
+
+safe("Emotes", function()
+	local g = Tabs.Player:AddRightGroupbox("Dance / Emotes")
+	Bt(g, "Open Emotes (dance)", function()
+		local ok, err = pcall(function()
+			loadstring(game:HttpGet("https://fourhub13.vercel.app/Emotes.lua"))()
+		end)
+		Fluent:Notify({ Title = "Emotes", Content = ok and "Emotes loaded." or ("Failed: " .. tostring(err)), Duration = 4 })
+	end)
+end)
+safe("Camera", function()
+	local cam = Tabs.Player:AddLeftGroupbox("Camera")
+	Tg(cam, "ShiftLock", "Shift Lock  [V]", "Hotkey V on PC.", function(v) setShiftLock(v) end)
+	Tg(cam, "ForceLockMouse", "Always lock mouse", "Keeps mouse locked with menu open.", function(v) States.ForceLockMouse = v end)
+end)
+
+-- hotkeys PC: X = Platform, V = Shift Lock
+track(UserInputService.InputBegan:Connect(function(input)
+	if UserInputService:GetFocusedTextBox() then return end
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+	if input.KeyCode == Enum.KeyCode.X and Toggles.Platform then
+		Toggles.Platform:SetValue(not Toggles.Platform.Value)
+	elseif input.KeyCode == Enum.KeyCode.V and Toggles.ShiftLock then
+		Toggles.ShiftLock:SetValue(not Toggles.ShiftLock.Value)
+	end
+end))
+
+------------------------------ SETTINGS ----------------------------
+safe("Hacker Detector", function()
+	local g = Tabs.Misc:AddRightGroupbox("Hacker Detector")
+	g:AddLabel("Watches other players: Speed and Fly/Hover (measured from real movement). ESP cannot be detected (client only).", true)
+	local CFG = { speed = 45, hover = 3 }
+	local data, flagged, tags = {}, {}, {}
+	local on = false
+	local function tag(plr, reason)
+		local char = plr.Character
+		local head = char and char:FindFirstChild("Head")
+		if not head then return end
+		local bb = tags[plr]
+		if not bb or not bb.Parent then
+			bb = Instance.new("BillboardGui")
+			bb.Name = "HackerTag"; bb.Size = UDim2.fromOffset(160, 28); bb.StudsOffset = Vector3.new(0, 3, 0)
+			bb.AlwaysOnTop = true; bb.Adornee = head; bb.Parent = head
+			local t = Instance.new("TextLabel")
+			t.Name = "L"; t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1
+			t.TextColor3 = Color3.fromRGB(255, 60, 60); t.TextStrokeTransparency = 0
+			t.Font = Enum.Font.GothamBold; t.TextSize = 14; t.Parent = bb
+			tags[plr] = bb
+		end
+		bb.L.Text = "HACKER: " .. reason
+	end
+	local function flag(plr, reason)
+		flagged[plr] = flagged[plr] or {}
+		if flagged[plr][reason] then return end
+		flagged[plr][reason] = true
+		local all = {}
+		for r in pairs(flagged[plr]) do all[#all + 1] = r end
+		tag(plr, table.concat(all, " + "))
+		Fluent:Notify({ Title = "Hacker detected", Content = plr.Name .. " -> " .. reason, Duration = 6 })
+		print("[HackerDetector] " .. plr.Name .. " -> " .. reason)
+	end
+	local acc = 0
+	track(RunService.Heartbeat:Connect(function(dt)
+		if not on then return end
+		acc += dt
+		if acc < 0.25 then return end
+		local step = acc; acc = 0
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer then
+				local char = plr.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if root and hum and hum.Health > 0 then
+					local d = data[plr] or { pos = root.Position, air = 0, fast = 0 }
+					data[plr] = d
+					local delta = root.Position - d.pos
+					d.pos = root.Position
+					local hs = Vector3.new(delta.X, 0, delta.Z).Magnitude / step
+					if delta.Magnitude < 60 then -- ignore teleports
+						if hs > CFG.speed then d.fast += 1 else d.fast = math.max(0, d.fast - 1) end
+						if d.fast >= 3 then flag(plr, "Speed (" .. math.floor(hs) .. ")") end
+					else
+						d.fast = 0
+					end
+					local st = hum:GetState()
+					if st == Enum.HumanoidStateType.Flying then flag(plr, "Fly") end
+					local airborne = hum.FloorMaterial == Enum.Material.Air
+						and st ~= Enum.HumanoidStateType.Freefall and st ~= Enum.HumanoidStateType.Jumping
+						and st ~= Enum.HumanoidStateType.Seated
+					local hover = airborne or (hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) < 2 and st ~= Enum.HumanoidStateType.Seated)
+					if hover then d.air += step else d.air = 0 end
+					if d.air >= CFG.hover then flag(plr, "Fly/Hover") end
+				end
+			end
+		end
+	end))
+	track(Players.PlayerRemoving:Connect(function(p) data[p] = nil; flagged[p] = nil; tags[p] = nil end))
+	Tg(g, "HackerDetect", "Detect hackers (speed / fly)", "Flags players who move too fast or hover in the air.", function(v)
+		on = v
+		if not v then
+			for _, bb in pairs(tags) do pcall(function() bb:Destroy() end) end
+			table.clear(tags); table.clear(flagged); table.clear(data)
+		end
+	end)
+	Sl(g, "HackerSpeed", "Speed limit (studs/s)", 20, 150, 45, 0, function(v) CFG.speed = v end)
+	Sl(g, "HackerHover", "Hover time (s)", 1, 10, 3, 0, function(v) CFG.hover = v end)
+	Bt(g, "List flagged (copy)", function()
+		local out = {}
+		for plr, r in pairs(flagged) do
+			local all = {}
+			for k in pairs(r) do all[#all + 1] = k end
+			out[#out + 1] = plr.Name .. ": " .. table.concat(all, ", ")
+		end
+		local txt = #out > 0 and table.concat(out, "\n") or "No hackers flagged."
+		pcall(function() setclipboard(txt) end)
+		Fluent:Notify({ Title = "Hacker Detector", Content = txt, Duration = 6 })
+	end)
+end)
+safe("Misc Players", function()
+	local g = Tabs.Misc:AddLeftGroupbox("Players")
+	g:AddDropdown("TargetPlayer", { Text = "Target player", SpecialType = "Player", ExcludeLocalPlayer = true, Default = nil })
+	local function target()
+		local v = Options.TargetPlayer and Options.TargetPlayer.Value
+		local plr
+		if typeof(v) == "Instance" and v:IsA("Player") then
+			plr = v
+		elseif type(v) == "string" and v ~= "" then
+			plr = Players:FindFirstChild(v)
+			if not plr then
+				for _, pl in ipairs(Players:GetPlayers()) do
+					if pl.DisplayName == v then plr = pl; break end
+				end
+			end
+		end
+		if plr == LocalPlayer then return nil end
+		return plr
+	end
+	local dist = 3
+	Sl(g, "AttachDist", "Distance behind player", 1, 10, 3, 1, function(v) dist = v end)
+
+	Bt(g, "Teleport to player", function()
+		local plr = target()
+		local tRoot = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+		local r = getRoot()
+		if not (tRoot and r) then
+			Fluent:Notify({ Title = "Players", Content = "Pick a player that is alive first.", Duration = 3 })
+			return
+		end
+		stopRlglGuard()
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.CFrame = tRoot.CFrame * CFrame.new(0, 0, dist)
+		lastSafeCFrame = r.CFrame
+		Fluent:Notify({ Title = "Players", Content = "Teleported to " .. plr.Name .. ".", Duration = 3 })
+	end)
+
+	local attachConn
+	Tg(g, "AttachPlayer", "Attach to player", "Stays right behind the target and follows them.", function(v)
+		if attachConn then attachConn:Disconnect(); attachConn = nil end
+		if not v then return end
+		if not target() then
+			Fluent:Notify({ Title = "Players", Content = "Pick a target player first.", Duration = 3 })
+			pcall(function() Toggles.AttachPlayer:SetValue(false) end)
+			return
+		end
+		attachConn = RunService.Heartbeat:Connect(function()
+			local plr = target()
+			local tRoot = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			local r, h = getRoot(), getHum()
+			if not (tRoot and r) or (h and h.Health <= 0) then return end
+			pcall(function()
+				r.AssemblyLinearVelocity = Vector3.zero
+				r.AssemblyAngularVelocity = Vector3.zero
+				r.CFrame = CFrame.lookAt(tRoot.Position - tRoot.CFrame.LookVector * dist, Vector3.new(tRoot.Position.X, tRoot.Position.Y, tRoot.Position.Z))
+			end)
+		end)
+	end)
+	track({ Disconnect = function() if attachConn then pcall(function() attachConn:Disconnect() end) end end })
+end)
+
+safe("Fullbright", function()
+	local L = game:GetService("Lighting")
+	local g = Tabs.Visual:AddRightGroupbox("Fullbright")
+	local orig, on, conn
+	local function apply()
+		L.Brightness = 2
+		L.ClockTime = 14
+		L.FogEnd = 1e6
+		L.GlobalShadows = false
+		L.Ambient = Color3.fromRGB(178, 178, 178)
+		L.OutdoorAmbient = Color3.fromRGB(178, 178, 178)
+	end
+	Tg(g, "Fullbright", "Fullbright", "Makes everything bright (no dark / fog).", function(v)
+		on = v
+		if v then
+			orig = { L.Brightness, L.ClockTime, L.FogEnd, L.GlobalShadows, L.Ambient, L.OutdoorAmbient }
+			apply()
+			conn = RunService.Heartbeat:Connect(function() if on then apply() end end)
+		else
+			if conn then conn:Disconnect(); conn = nil end
+			if orig then
+				L.Brightness, L.ClockTime, L.FogEnd, L.GlobalShadows, L.Ambient, L.OutdoorAmbient = table.unpack(orig)
+			end
+		end
+	end)
+	track({ Disconnect = function() on = false; if conn then conn:Disconnect() end end })
+end)
+safe("Visual ESP", function()
+	local box = Tabs.Visual:AddLeftGroupbox("NPC ESP (Guard / Frontman / Baby / Detective)")
+	local TYPES = {
+		{ key = "Guard", label = "Guard", words = { "guard", "soldier" }, color = Color3.fromRGB(255, 70, 70), on = false },
+		{ key = "Frontman", label = "Frontman", words = { "frontman", "front man", "front_man" }, color = Color3.fromRGB(170, 90, 255), on = false },
+		{ key = "Baby", label = "Baby", words = { "baby", "bebe", "bébé", "infant", "newborn" }, color = Color3.fromRGB(255, 130, 200), on = false, deep = true },
+		{ key = "Detective", label = "Detective", words = { "detective" }, color = Color3.fromRGB(70, 170, 255), on = false },
+	}
+	local V = { Dist = 2000, NonHumanoid = false, Names = true }
+	local folder = create("Folder", { Name = "SquidVisualEsp", Parent = guiParent })
+	local objs = {} -- model -> data
+	track({ Disconnect = function() pcall(function() folder:Destroy() end) end })
+
+	local function lowerHas(str, words)
+		str = string.lower(tostring(str or ""))
+		for _, w in ipairs(words) do
+			if string.find(str, w, 1, true) then return true end
+		end
+		return false
+	end
+
+	-- wach had model/player dyal had no3 (smiya, Team, wla attributes)
+	local function matchType(model)
+		local plr = Players:GetPlayerFromCharacter(model)
+		for _, t in ipairs(TYPES) do
+			if t.on then
+				if lowerHas(model.Name, t.words) then return t end
+				if t.deep and plr then
+					-- 9lleb f kol shi 3and l-player/model (tools, accessories, values...)
+					local holders = { model }
+					if plr and plr:FindFirstChildOfClass("Backpack") then holders[#holders + 1] = plr:FindFirstChildOfClass("Backpack") end
+					for _, h in ipairs(holders) do
+						for _, d in ipairs(h:GetDescendants()) do
+							if lowerHas(d.Name, t.words) then return t end
+							if d:IsA("StringValue") and lowerHas(d.Value, t.words) then return t end
+						end
+					end
+				end
+				if plr then
+					if plr.Team and lowerHas(plr.Team.Name, t.words) then return t end
+					for _, an in ipairs({ "Role", "Team", "Type", "Job", "Class", "HideNSeek_Team" }) do
+						local okA, av = pcall(function() return plr:GetAttribute(an) end)
+						if okA and type(av) == "string" and lowerHas(av, t.words) then return t end
+					end
+				end
+				for _, an in ipairs({ "Role", "Type", "Class", "NPCType" }) do
+					local okA, av = pcall(function() return model:GetAttribute(an) end)
+					if okA and type(av) == "string" and lowerHas(av, t.words) then return t end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function adorneeOf(model)
+		if model:IsA("BasePart") then return model end
+		if model:IsA("Tool") then return model:FindFirstChild("Handle") or model:FindFirstChildWhichIsA("BasePart", true) end
+		return model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head") or model.PrimaryPart
+			or model:FindFirstChildWhichIsA("BasePart", true)
+	end
+
+	local function remove(model)
+		local d = objs[model]
+		if not d then return end
+		pcall(function() d.HL:Destroy() end)
+		pcall(function() d.Tag:Destroy() end)
+		objs[model] = nil
+	end
+
+	local function add(model, t)
+		local part = adorneeOf(model)
+		if not part then return end
+		local hl = create("Highlight", {
+			Name = "SquidVHL", Adornee = (model:IsA("Tool") and part) or model, FillColor = t.color, FillTransparency = 0.5, OutlineColor = Color3.new(1, 1, 1),
+			DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Parent = folder,
+		})
+		local tag = create("BillboardGui", {
+			Adornee = part, AlwaysOnTop = true, LightInfluence = 0, Size = UDim2.fromOffset(200, 30),
+			StudsOffset = Vector3.new(0, 4, 0), Parent = folder,
+		})
+		local lbl = create("TextLabel", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13,
+			TextStrokeTransparency = 0.3, TextColor3 = t.color, Text = t.label, Parent = tag,
+		})
+		objs[model] = { HL = hl, Tag = tag, Lbl = lbl, Type = t, Part = part }
+	end
+
+	local scanning = false
+	local function scan()
+		if scanning then return end
+		scanning = true
+		local ok, err = pcall(function()
+		local seen = {}
+		local n = 0
+		for _, d in ipairs(workspace:GetDescendants()) do
+			n += 1
+			if n % 600 == 0 then task.wait() end
+			if d:IsA("Model") and d ~= LocalPlayer.Character then
+				local ok = d:FindFirstChildOfClass("Humanoid") ~= nil or (V.NonHumanoid and adorneeOf(d) ~= nil)
+				if ok then
+					local t = matchType(d)
+					if t then
+						seen[d] = true
+						if not objs[d] or objs[d].Type ~= t then
+							remove(d)
+							add(d, t)
+						end
+					end
+				end
+			end
+		end
+		-- no3 "deep" (Baby): kol Model/Part/Tool smiyto fiha baby, ghir Humanoid
+		local deepTypes = {}
+		for _, t in ipairs(TYPES) do if t.on and t.deep then deepTypes[#deepTypes + 1] = t end end
+		if #deepTypes > 0 then
+			for _, d in ipairs(workspace:GetDescendants()) do
+				n += 1
+				if n % 600 == 0 then task.wait() end
+				if (d:IsA("Model") or d:IsA("BasePart") or d:IsA("Tool")) and d ~= LocalPlayer.Character
+					and not (LocalPlayer.Character and d:IsDescendantOf(LocalPlayer.Character)) then
+					for _, t in ipairs(deepTypes) do
+						if lowerHas(d.Name, t.words) and not (d.Parent and d.Parent ~= workspace and lowerHas(d.Parent.Name, t.words)) then
+							seen[d] = true
+							if not objs[d] or objs[d].Type ~= t then
+								remove(d)
+								add(d, t)
+							end
+						end
+					end
+				end
+			end
+		end
+		for m in pairs(objs) do
+			if not seen[m] or not m.Parent then remove(m) end
+		end
+		end)
+		scanning = false
+		if not ok then warn("[SquidGame X] ESP scan: " .. tostring(err)) end
+	end
+
+	local anyOn = function()
+		for _, t in ipairs(TYPES) do if t.on then return true end end
+		return false
+	end
+
+	task.spawn(function()
+		while folder.Parent do
+			if anyOn() then scan() else for m in pairs(objs) do remove(m) end end
+			task.wait(5)
+		end
+	end)
+
+	local acc = 0
+	track(RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc < 0.15 then return end
+		acc = 0
+		local cam = Camera and Camera.CFrame.Position
+		if not cam then return end
+		local order = {}
+		for m, d in pairs(objs) do
+			if not m.Parent or not d.Part.Parent then
+				remove(m)
+			else
+				order[#order + 1] = { m = m, d = d, dist = (cam - d.Part.Position).Magnitude }
+			end
+		end
+		table.sort(order, function(x, y) return x.dist < y.dist end)
+		for rank, e in ipairs(order) do
+			local m, d, dist = e.m, e.d, e.dist
+			do
+				local show = d.Type.on and dist <= V.Dist and rank <= 20 -- limite Highlight Roblox
+				d.HL.Enabled = show
+				d.Tag.Enabled = show
+				d.HL.FillColor = d.Type.color
+				d.Lbl.TextColor3 = d.Type.color
+				d.Lbl.Text = V.Names and string.format("[%s] %s (%dm)", d.Type.label, m.Name, math.floor(dist)) or d.Type.label
+			end
+		end
+	end))
+
+	for _, t in ipairs(TYPES) do
+		Tg(box, "Esp" .. t.key, t.label .. " ESP", "Searches the whole workspace for " .. string.lower(t.label) .. " models and highlights them.", function(v)
+			t.on = v
+			if v then task.spawn(scan) end
+		end)
+		Cp(box, "Esp" .. t.key .. "Color", t.label .. " color", t.color, function(c) t.color = c end)
+	end
+
+	local opt = Tabs.Visual:AddRightGroupbox("Options")
+	opt:AddToggle("EspNames2", { Text = "Show name + distance", Default = true, Callback = function(v) V.Names = v end })
+	Tg(opt, "EspNonHum", "Include non-humanoid models", "Also finds models without a Humanoid (towers etc. may appear).", function(v) V.NonHumanoid = v; task.spawn(scan) end)
+	Sl(opt, "EspDist2", "Max distance", 100, 5000, 2000, 0, function(v) V.Dist = v end)
+	Bt(opt, "Print all NPC model names (F9)", function()
+		local names, c = {}, 0
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") and not Players:GetPlayerFromCharacter(d) and not names[d.Name] then
+				names[d.Name] = true; c += 1
+				print("[SquidGame X] NPC: " .. d:GetFullName())
+			end
+		end
+		Fluent:Notify({ Title = "Visual ESP", Content = c .. " NPC name(s) printed in F9.", Duration = 4 })
+	end)
+end)
+
+safe("Glass Maker ESP", function()
+	local g = Tabs.Visual:AddRightGroupbox("Glass Maker ESP")
+	local M = { On = false, Names = true, Dist = 5000, Color = Color3.fromRGB(80, 220, 255), Notified = {} }
+	local folder = create("Folder", { Name = "SquidGlassMakerEsp", Parent = guiParent })
+	local objs = {}
+	track({ Disconnect = function() pcall(function() folder:Destroy() end) end })
+
+	local function norm(str)
+		return (string.lower(tostring(str or "")):gsub("[%s_%-]", ""))
+	end
+	local function isGM(str)
+		return string.find(norm(str), "glassmaker", 1, true) ~= nil
+	end
+
+	-- kay-9lleb f: Team, attributes, Backpack/Tools, Accessories, Values... dyal l-player
+	local function findGlassMaker(plr)
+		if plr.Team and isGM(plr.Team.Name) then return "team " .. plr.Team.Name end
+		for _, holder in ipairs({ plr, plr.Character }) do
+			if holder then
+				local okAttr, attrs = pcall(function() return holder:GetAttributes() end)
+				if okAttr and attrs then
+					for k, v in pairs(attrs) do
+						if isGM(k) and v ~= false and v ~= 0 and v ~= "" then return "attribute " .. k end
+						if type(v) == "string" and isGM(v) then return k .. "=" .. v end
+					end
+				end
+				for _, d in ipairs(holder:GetDescendants()) do
+					if isGM(d.Name) then return d.ClassName .. " " .. d.Name end
+					if d:IsA("StringValue") and isGM(d.Value) then return d.Name .. "=" .. d.Value end
+					if d:IsA("BoolValue") and d.Value and isGM(d.Name) then return d.Name end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function remove(plr)
+		local d = objs[plr]
+		if not d then return end
+		pcall(function() d.HL:Destroy() end)
+		pcall(function() d.Tag:Destroy() end)
+		objs[plr] = nil
+	end
+
+	local function add(plr, why)
+		local char = plr.Character
+		local part = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head"))
+		if not part then return end
+		local hl = create("Highlight", {
+			Adornee = char, FillColor = M.Color, FillTransparency = 0.4, OutlineColor = Color3.new(1, 1, 1),
+			DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Parent = folder,
+		})
+		local tag = create("BillboardGui", {
+			Adornee = part, AlwaysOnTop = true, LightInfluence = 0, Size = UDim2.fromOffset(240, 32),
+			StudsOffset = Vector3.new(0, 4.5, 0), Parent = folder,
+		})
+		local lbl = create("TextLabel", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 14,
+			TextStrokeTransparency = 0.25, TextColor3 = M.Color, Text = "", Parent = tag,
+		})
+		objs[plr] = { HL = hl, Tag = tag, Lbl = lbl, Char = char, Part = part }
+		if not M.Notified[plr] then
+			M.Notified[plr] = true
+			Fluent:Notify({ Title = "Glass Maker", Content = plr.Name .. " has Glass Maker (" .. tostring(why) .. ")", Duration = 5 })
+		end
+	end
+
+	local function scan()
+		local found = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LocalPlayer and plr.Character then
+				local why = findGlassMaker(plr)
+				if why then
+					found[plr] = true
+					local d = objs[plr]
+					if not d or d.Char ~= plr.Character or not d.Part.Parent then
+						remove(plr)
+						add(plr, why)
+					end
+				end
+			end
+		end
+		for plr in pairs(objs) do
+			if not found[plr] then remove(plr) end
+		end
+	end
+
+	task.spawn(function()
+		while folder.Parent do
+			if M.On then pcall(scan) elseif next(objs) then for plr in pairs(objs) do remove(plr) end end
+			task.wait(1)
+		end
+	end)
+
+	local acc = 0
+	track(RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc < 0.15 then return end
+		acc = 0
+		local cam = Camera and Camera.CFrame.Position
+		if not cam then return end
+		for plr, d in pairs(objs) do
+			if not d.Part.Parent then
+				remove(plr)
+			else
+				local dist = (cam - d.Part.Position).Magnitude
+				local show = M.On and dist <= M.Dist
+				d.HL.Enabled = show
+				d.Tag.Enabled = show
+				d.HL.FillColor = M.Color
+				d.Lbl.TextColor3 = M.Color
+				d.Lbl.Text = M.Names and string.format("[GLASS MAKER] %s (%dm)", plr.Name, math.floor(dist)) or "GLASS MAKER"
+			end
+		end
+	end))
+
+	Tg(g, "GlassMakerEsp", "Glass Maker ESP", "Searches all players for Glass Maker (team, attribute, tool, accessory, value) and highlights them.", function(v)
+		M.On = v
+		if v then M.Notified = {}; pcall(scan) end
+	end)
+	g:AddToggle("GlassMakerNames", { Text = "Show name + distance", Default = true, Callback = function(v) M.Names = v end })
+	Cp(g, "GlassMakerColor", "Glass Maker color", M.Color, function(c) M.Color = c end)
+	Sl(g, "GlassMakerDist", "Max distance", 100, 5000, 5000, 0, function(v) M.Dist = v end)
+end)
+
+safe("Settings", function()
+	local menu = Tabs.Settings:AddLeftGroupbox("Menu", "layout")
+	menu:AddLabel("Menu key"):AddKeyPicker("MenuKeybind", { Default = "G", NoUI = true, Text = "Menu keybind" })
+	pcall(function() Library.ToggleKeybind = Options.MenuKeybind end)
+	menu:AddLabel("PC: press G to show/hide. Phone: use the Obsidian button. Hotkeys: X = Platform, V = Shift Lock.", true)
+	Bt(menu, "Unload Script", function() if env.SquidCleanup then pcall(env.SquidCleanup) end end)
+
+	local pf = Tabs.Settings:AddRightGroupbox("Profile", "user")
+	local PROFILE_NAME = "samaae_vs"
+	local uid
+	pcall(function() uid = Players:GetUserIdFromNameAsync(PROFILE_NAME) end)
+	local img
+	if uid then
+		pcall(function()
+			img = Players:GetUserThumbnailAsync(uid, Enum.ThumbnailType.AvatarBust, Enum.ThumbnailSize.Size180x180)
+		end)
+	end
+	if img then
+		local okI = pcall(function() pf:AddImage("ProfileAvatar", { Image = img, Height = 150 }) end)
+		if not okI then pcall(function() pf:AddLabel("Avatar: " .. img, true) end) end
+	end
+	pf:AddLabel("@" .. PROFILE_NAME)
+	pf:AddLabel("Role: Developer of SquidGame X")
+	pf:AddLabel("User ID: " .. (uid and tostring(uid) or "unavailable"))
+	pf:AddLabel("Version: Obsidian UI | PC + Mobile", true)
+	Bt(pf, "Copy profile name", function()
+		pcall(function() setclipboard("@" .. PROFILE_NAME) end)
+		Fluent:Notify({ Title = "Profile", Content = "Copied @" .. PROFILE_NAME, Duration = 3 })
+	end)
+
+	local fonts = { "Gotham", "GothamMedium", "GothamBold", "Code", "RobotoMono", "SourceSans", "Ubuntu", "Roboto", "Arcade", "Fantasy", "Nunito", "Highway" }
+	local fg = Tabs.Settings:AddLeftGroupbox("Font", "type")
+	fg:AddDropdown("MenuFont", {
+		Text = "Menu font", Values = fonts, Default = "Fantasy",
+		Callback = function(v)
+			pcall(function() Library:SetFont(Font.fromEnum(Enum.Font[v])) end)
+		end,
+	})
+
+	-- Themes (Obsidian ThemeManager)
+	local okT, ThemeManager = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/deividcomsono/Obsidian/main/addons/ThemeManager.lua"))()
+	end)
+	if okT and type(ThemeManager) == "table" then
+		ThemeManager:SetLibrary(Library)
+		ThemeManager:SetFolder("SquidGameX")
+		ThemeManager:ApplyToTab(Tabs.Settings)
+	else
+		Fluent:Notify({ Title = "Theme", Content = "ThemeManager failed to load.", Duration = 4 })
+	end
+
+	-- theme par defaut (dima kay-t7ll b had l-theme)
+	local DEFAULT_THEME = {
+		MainColor = "3e3e3e", FontColor = "ffffff", OutlineColor = "191919",
+		BackgroundColor = "323232", AccentColor = "e2581e",
+	}
+	local function applyDefaultTheme()
+		for key, hex in pairs(DEFAULT_THEME) do
+			local col = Color3.fromHex(hex)
+			pcall(function() Library.Scheme[key] = col end)
+			pcall(function() Options[key]:SetValueRGB(col) end)
+		end
+		pcall(function() Library:UpdateColorsUsingRegistry() end)
+		pcall(function() Library:SetFont(Font.fromEnum(Enum.Font.Fantasy)) end)
+	end
+	applyDefaultTheme()
+	task.delay(0.6, applyDefaultTheme) -- ila ThemeManager 7ml theme akhor
+end)
+end -- scope
+
+--------------------------------------------------------------------
+-- CLEANUP + START
+--------------------------------------------------------------------
+local cleaned = false
+local function doCleanup()
+	if cleaned then return end
+	cleaned = true
+	States.GodModeRLGL = false
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	if freezeRopeConn then pcall(function() freezeRopeConn:Disconnect() end); freezeRopeConn = nil end
+	States.FreezeRope = false
+	pcall(restoreFrozenRope)
+	pcall(clearPlacedFakeGlassParts)
+	pcall(function() fakeGlassPartsFolder:Destroy() end)
+	if autoKillConn then pcall(function() autoKillConn:Disconnect() end); autoKillConn = nil end
+	pcall(function() RunService:UnbindFromRenderStep("SquidShiftLock") end)
+	pcall(stopRlglGuard)
+	pcall(restoreAllHitboxes)
+	pcall(clearEsp)
+	pcall(function() espFolder:Destroy() end)
+	pcall(stopFly)
+	pcall(setNoclip, false)
+	pcall(setShiftLock, false)
+	pcall(setPlatform, false)
+	pcall(setFakeGlassFloor, false)
+	pcall(setAntiFall, false)
+	pcall(applyFakeHeadless, false)
+	pcall(clearDecorativeSafeZones)
+	pcall(function() decorativeSafeFolder:Destroy() end)
+	pcall(function() ui:Destroy() end)
+end
+
+pcall(function() Library:OnUnload(doCleanup) end)
+env.SquidCleanup = function()
+	doCleanup()
+	pcall(function() Library:Unload() end)
+end
+
+task.spawn(function()
+	pcall(function()
+		local snd = Instance.new("Sound")
+		snd.Name = "SquidLoadSound"
+		snd.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+		snd.Volume = 1
+		snd.Parent = game:GetService("SoundService")
+		snd:Play()
+		task.delay(3, function() pcall(function() snd:Destroy() end) end)
+	end)
+end)
+
+if #failed > 0 then
+	Fluent:Notify({ Title = "SquidGame X", Content = "Some UI sections failed: " .. table.concat(failed, ", ") .. " (see console F9)", Duration = 8 })
+else
+	Fluent:Notify({ Title = "SquidGame X", Content = "Loaded with Obsidian UI. Press G (PC) to show/hide.", Duration = 6 })
+end
